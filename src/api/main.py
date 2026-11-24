@@ -16,17 +16,12 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from api.dependencias import ServicioNoDisponible
+from api.dependencias import ServicioNoDisponible, cargar_catalogo
 from api.esquemas import AVISO, ErrorValidacionDTO
 from api.routers import consulta, salud
-from application.casos_uso.cargar_base_conocimiento import CargarBaseConocimiento
-from domain.errores import BaseConocimientoNoDisponible
 from domain.resolucion_nivel import ResolucionPorSeveridad
 from infrastructure.config import cargar_configuracion
 from infrastructure.db.engine import crear_engine
-from infrastructure.db.postgres_regla_repository import PostgresReglaRepository
-from infrastructure.inference.clips_motor_inferencia import ClipsMotorInferencia
-from infrastructure.inference.fabrica_entorno import FabricaEntornoClips
 from infrastructure.logging import configurar_logging
 
 DIRECTORIO = Path(__file__).resolve().parent
@@ -35,22 +30,17 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def ciclo_de_vida(app: FastAPI) -> AsyncIterator[None]:
-    """Carga configuración y base de conocimiento al arrancar; libera el engine al cerrar."""
+    """Carga la configuración y el catálogo al arrancar; libera el engine al cerrar."""
     configuracion = cargar_configuracion()
     configurar_logging(configuracion)
     engine = crear_engine(configuracion.database_url)
     app.state.engine = engine
     app.state.salvaguarda = configuracion.salvaguarda
     app.state.estrategia = ResolucionPorSeveridad()
-    try:
-        base = CargarBaseConocimiento(PostgresReglaRepository(engine)).ejecutar()
-        app.state.motor = ClipsMotorInferencia(FabricaEntornoClips(base.reglas))
-        app.state.base = base
-        logger.info("Base de conocimiento cargada: %d reglas aprobadas.", len(base.reglas))
-    except (BaseConocimientoNoDisponible, ValueError) as error:
-        motivo = error.motivo if isinstance(error, BaseConocimientoNoDisponible) else str(error)
-        logger.error("Base de conocimiento no disponible: %s", motivo)
-        app.state.base = None
+    # El motor anterior no sabe leer las reglas del esquema v2 (regla_premisa) y el de cinco
+    # niveles aún no existe: no se carga ninguna base de reglas, y la API JSON responde 503.
+    app.state.base = None
+    cargar_catalogo(app)
     try:
         yield
     finally:
@@ -88,6 +78,8 @@ def create_app() -> FastAPI:
     """Crea la aplicación FastAPI con sus rutas, plantillas y manejadores de error."""
     app = FastAPI(title="MedExpert", lifespan=ciclo_de_vida)
     app.state.base = None
+    app.state.catalogo = None
+    app.state.engine = None
     app.state.plantillas = Jinja2Templates(directory=DIRECTORIO / "plantillas")
     app.mount("/estaticos", StaticFiles(directory=DIRECTORIO / "estaticos"), name="estaticos")
     app.mount("/static", StaticFiles(directory=DIRECTORIO / "static"), name="static")

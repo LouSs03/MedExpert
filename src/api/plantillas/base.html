@@ -9,8 +9,10 @@
   <link rel="stylesheet"
         href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
   <link rel="stylesheet" href="{{ url_for('estaticos', path='estilos.css') }}">
+  {% block estilos %}{% endblock %}
 </head>
 <body class="{% block clase_pagina %}{% endblock %}">
+  {% block pagina %}
   <div class="pagina">
     <div class="tarjeta">
       <header class="barra">
@@ -33,10 +35,9 @@
         {% block contenido %}{% endblock %}
       </main>
     </div>
-    <p id="aviso" class="aviso" role="note">
-      {{ i.info("aviso-icono") }}<span>{{ aviso }}</span>
-    </p>
+    {% include "_aviso.html" %}
   </div>
+  {% endblock %}
   {% block scripts %}{% endblock %}
 </body>
 </html>

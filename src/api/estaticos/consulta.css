@@ -1,0 +1,291 @@
+/* Formulario de consulta en cuatro pasos. Mobile-first: las reglas base son para celular y
+   los @media (min-width) amplían. Contraste medido (WCAG 2.1):
+   - #0B6FA4 sobre blanco 5.49:1; blanco sobre #0B6FA4 5.49:1; #0B6FA4 sobre #D8EEF9 4.58:1.
+   - #46555F sobre blanco 7.71:1, sobre #F6F9FB 7.29:1; #0F2430 sobre #29ABE2 6.10:1.
+   - Blanco sobre #29ABE2 da 2.62:1: por eso el azul vivo nunca lleva texto ni íconos blancos.
+   - #D9E2E8 sobre blanco da 1.31:1: solo para tarjetas y separadores; los controles llevan
+     borde #46555F (7.71:1), por encima del 3:1 que pide WCAG 1.4.11. */
+
+.pagina-consulta {
+  --azul: #0B6FA4;
+  --azul-oscuro: #095A85;
+  --azul-vivo: #29ABE2;
+  --azul-claro: #D8EEF9;
+  --tinta: #0F2430;
+  --texto: #46555F;
+  --borde: #D9E2E8;
+  --borde-control: #46555F;
+  --superficie: #F6F9FB;
+  --blanco: #FFFFFF;
+  --error: #C0392F;
+
+  /* Niveles de resultado: no cambian de color. El ámbar no alcanza 4.5:1 como texto sobre
+     blanco (2.24:1): se usa como fondo o borde, con texto en tinta encima (7.13:1). */
+  --nivel-orientar: #0B7A62;
+  --nivel-advertir: #D9A52E;
+  --nivel-derivar: #C0392F;
+
+  --radio-tarjeta: 24px;
+  --radio-control: 12px;
+  --radio-pildora: 999px;
+  --sombra-tarjeta: 0 18px 40px -30px rgba(11, 111, 164, 0.35);
+  --objetivo-tactil: 44px;
+
+  margin: 0;
+  background: var(--superficie);
+  color: var(--texto);
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.5;
+}
+
+.pagina-consulta *,
+.pagina-consulta *::before,
+.pagina-consulta *::after { box-sizing: border-box; }
+
+.pagina-consulta a { color: var(--azul); }
+.pagina-consulta a:hover { color: var(--azul-oscuro); }
+
+.pagina-consulta :focus-visible {
+  outline: 3px solid var(--azul);
+  outline-offset: 2px;
+}
+/* El encabezado recibe el foco por programa al cambiar de paso: no necesita anillo. */
+.pagina-consulta .paso-titulo:focus { outline: none; }
+
+/* ── Cabecera ──────────────────────────────────────────────────────────────── */
+
+.cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 16px;
+  background: var(--blanco);
+  border-bottom: 1px solid var(--borde);
+}
+
+.cabecera-marca {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--objetivo-tactil);
+  color: var(--tinta);
+  font-size: 18px;
+  font-weight: 800;
+  text-decoration: none;
+}
+.pagina-consulta .cabecera-marca { color: var(--tinta); }
+.cabecera-marca .icono-logo { width: 32px; height: 32px; }
+
+.cabecera-enlaces {
+  order: 3;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 4px;
+  width: 100%;
+}
+.cabecera-enlaces a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--objetivo-tactil);
+  padding: 0 10px;
+  border-radius: var(--radio-pildora);
+  color: var(--texto);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.pagina-consulta .cabecera-enlaces a { color: var(--texto); }
+.pagina-consulta .cabecera-enlaces a:hover { color: var(--azul); background: var(--superficie); }
+
+.cabecera-salir { margin-left: auto; }
+
+/* ── Franja de prototipo académico ─────────────────────────────────────────── */
+
+.pagina-consulta .aviso {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 760px;
+  margin: 16px 16px 0;
+  padding: 12px 16px;
+  border: 1px solid var(--azul);
+  border-radius: var(--radio-control);
+  background: var(--azul-claro);
+  color: var(--tinta);
+  font-size: 14px;
+  font-weight: 600;
+}
+.pagina-consulta .aviso-icono { flex-shrink: 0; width: 20px; height: 20px; color: var(--azul); }
+
+/* ── Tarjeta principal ─────────────────────────────────────────────────────── */
+
+.consulta { padding: 16px 16px 48px; }
+
+.tarjeta-consulta {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 24px 16px;
+  background: var(--blanco);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-tarjeta);
+  box-shadow: var(--sombra-tarjeta);
+}
+
+/* ── Indicador de progreso ─────────────────────────────────────────────────── */
+
+.progreso { margin-bottom: 28px; }
+
+.progreso-etiqueta {
+  margin: 0 0 12px;
+  color: var(--texto);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.progreso-pasos {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.progreso-paso {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+
+/* La línea que une cada círculo con el anterior: azul vivo si ese tramo ya se recorrió. */
+.progreso-paso + .progreso-paso::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: calc(50% + 18px);
+  left: calc(-50% + 18px);
+  height: 4px;
+  margin-top: -2px;
+  border-radius: var(--radio-pildora);
+  background: var(--borde);
+}
+.progreso-completado + .progreso-paso::before { background: var(--azul-vivo); }
+
+.progreso-circulo {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 2px solid var(--borde);
+  border-radius: 50%;
+  background: var(--superficie);
+  color: var(--texto);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.progreso-completado .progreso-circulo {
+  border-color: var(--azul-vivo);
+  background: var(--azul-vivo);
+  color: var(--tinta);
+}
+.progreso-check { width: 20px; height: 20px; }
+
+.progreso-actual .progreso-circulo {
+  border: 3px solid var(--azul);
+  background: var(--blanco);
+  color: var(--azul);
+  box-shadow: 0 0 0 4px var(--azul-claro);
+}
+
+/* ── Cuerpo del paso ───────────────────────────────────────────────────────── */
+
+.paso-titulo {
+  margin: 0 0 8px;
+  color: var(--tinta);
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.paso-apoyo {
+  margin: 0 0 24px;
+  color: var(--texto);
+  font-size: 16px;
+}
+
+/* ── Botones ───────────────────────────────────────────────────────────────── */
+
+.pagina-consulta .boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 24px;
+  border: 2px solid transparent;
+  border-radius: var(--radio-pildora);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.pagina-consulta .boton-principal {
+  border-color: var(--azul);
+  background: var(--azul);
+  color: var(--blanco);
+}
+.pagina-consulta .boton-principal:hover {
+  border-color: var(--azul-oscuro);
+  background: var(--azul-oscuro);
+  color: var(--blanco);
+}
+
+.pagina-consulta .boton-secundario {
+  border-color: var(--borde-control);
+  background: var(--blanco);
+  color: var(--tinta);
+}
+.pagina-consulta .boton-secundario:hover {
+  border-color: var(--azul);
+  color: var(--azul);
+}
+
+.pagina-consulta .cabecera-salir { min-height: var(--objetivo-tactil); padding: 0 18px; font-size: 15px; }
+
+/* ── Pie del paso ──────────────────────────────────────────────────────────── */
+
+.paso-pie {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 32px;
+  padding-top: 24px;
+  border-top: 1px solid var(--borde);
+}
+.paso-pie .boton { width: 100%; }
+
+/* ── Pantallas medianas y grandes ──────────────────────────────────────────── */
+
+@media (min-width: 600px) {
+  .cabecera { padding: 12px 24px; }
+  .pagina-consulta .aviso { margin: 20px auto 0; }
+  .consulta { padding: 20px 24px 64px; }
+  .tarjeta-consulta { padding: 32px 40px; }
+  .paso-titulo { font-size: 28px; }
+
+  /* Visualmente «Atrás» a la izquierda y el principal a la derecha; en el DOM va primero
+     el principal para que Intro avance. */
+  .paso-pie { flex-direction: row-reverse; justify-content: space-between; }
+  .paso-pie .boton { width: auto; min-width: 140px; }
+}
+
+@media (min-width: 900px) {
+  .cabecera { flex-wrap: nowrap; padding: 14px 32px; }
+  .cabecera-enlaces { order: 0; width: auto; margin-left: auto; }
+  .cabecera-salir { margin-left: 8px; }
+}
