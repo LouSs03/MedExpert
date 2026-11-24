@@ -22,5 +22,5 @@ def test_rls_activo_en_todas_las_tablas_de_public(engine_pruebas: Engine) -> Non
             ).all()
         )
 
-    assert len(tablas) == 11
+    assert len(tablas) == 19  # esquema v2
     assert [nombre for nombre, rls in tablas.items() if not rls] == []

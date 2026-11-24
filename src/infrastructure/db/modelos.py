@@ -1,22 +1,28 @@
-"""Modelos SQLModel que reflejan el esquema existente de la base de datos.
+"""Modelos SQLModel que reflejan el esquema existente de la base de datos (esquema v2).
 
 El esquema lo administra la base (no la aplicación): aquí nunca se llama a `create_all` ni a
 migraciones. Los nombres llevan el sufijo `Tabla` para no confundirlos con las entidades del
 dominio.
 
 Las columnas con valor por defecto en el servidor (`consulta.id`, `creado_en`) y las de
-identidad (`id` de catálogos, `regla` y `regla_mensaje`, GENERATED ALWAYS) deben omitirse al
-insertar, para que las genere la base.
+identidad (`id` de catálogos, `regla`, `regla_mensaje` y `consulta_medicamento`, GENERATED
+ALWAYS) deben omitirse al insertar, para que las genere la base.
+
+Pendiente del motor de cinco niveles: `ReglaTabla`, `ReglaSintomaTabla` y `ReglaCondicionTabla`
+siguen describiendo el esquema v1 (en v2 las premisas viven en `regla_premisa`). Solo las usa el
+lector de reglas antiguo, que ya no se ejecuta al arrancar.
 """
 
 import uuid
 from datetime import date, datetime
+from decimal import Decimal
 
 from sqlalchemy import (
     CheckConstraint,
     Date,
     DateTime,
     Identity,
+    Numeric,
     SmallInteger,
     Text,
     UniqueConstraint,
@@ -26,10 +32,68 @@ from sqlalchemy import (
 from sqlmodel import Field, SQLModel
 
 
+class PrincipioActivoTabla(SQLModel, table=True):
+    """Tabla `principio_activo`."""
+
+    __tablename__ = "principio_activo"
+
+    id: int = Field(primary_key=True, sa_type=SmallInteger, sa_column_args=[Identity(always=True)])
+    codigo: str = Field(sa_type=Text, unique=True)
+    nombre: str = Field(sa_type=Text)
+
+
+class FamiliaTabla(SQLModel, table=True):
+    """Tabla `familia`: familia farmacológica."""
+
+    __tablename__ = "familia"
+
+    id: int = Field(primary_key=True, sa_type=SmallInteger, sa_column_args=[Identity(always=True)])
+    codigo: str = Field(sa_type=Text, unique=True)
+    nombre: str = Field(sa_type=Text)
+
+
 class MedicamentoTabla(SQLModel, table=True):
-    """Tabla `medicamento`."""
+    """Tabla `medicamento`: cada fila es un producto (Paracetamol y Panadol son filas distintas)."""
 
     __tablename__ = "medicamento"
+
+    id: int = Field(primary_key=True, sa_type=SmallInteger, sa_column_args=[Identity(always=True)])
+    codigo: str = Field(sa_type=Text, unique=True)
+    nombre: str = Field(sa_type=Text)
+    principio_activo_id: int = Field(foreign_key="principio_activo.id", sa_type=SmallInteger)
+    familia_id: int = Field(foreign_key="familia.id", sa_type=SmallInteger)
+    requiere_receta: bool = Field(default=False, sa_column_kwargs={"server_default": text("false")})
+
+
+class PresentacionTabla(SQLModel, table=True):
+    """Tabla `presentacion`: dosis por toma de cada medicamento."""
+
+    __tablename__ = "presentacion"
+    __table_args__ = (
+        CheckConstraint("unidades_por_toma > 0", name="presentacion_unidades_por_toma_check"),
+        CheckConstraint(
+            "intervalo_minimo_horas > 0", name="presentacion_intervalo_minimo_horas_check"
+        ),
+        UniqueConstraint(
+            "medicamento_id",
+            "mg",
+            "unidades_por_toma",
+            name="presentacion_medicamento_id_mg_unidades_por_toma_key",
+        ),
+    )
+
+    id: int = Field(primary_key=True, sa_type=SmallInteger, sa_column_args=[Identity(always=True)])
+    medicamento_id: int = Field(foreign_key="medicamento.id", sa_type=SmallInteger)
+    mg: Decimal = Field(sa_type=Numeric)
+    unidades_por_toma: int = Field(sa_type=SmallInteger)
+    intervalo_minimo_horas: int = Field(sa_type=SmallInteger)
+    requiere_receta: bool = Field(default=False, sa_column_kwargs={"server_default": text("false")})
+
+
+class TratamientoTabla(SQLModel, table=True):
+    """Tabla `tratamiento`."""
+
+    __tablename__ = "tratamiento"
 
     id: int = Field(primary_key=True, sa_type=SmallInteger, sa_column_args=[Identity(always=True)])
     codigo: str = Field(sa_type=Text, unique=True)
@@ -145,9 +209,24 @@ class ConsultaTabla(SQLModel, table=True):
         sa_type=DateTime(timezone=True),
         sa_column_kwargs={"server_default": text("now()")},
     )
-    medicamento_id: int = Field(foreign_key="medicamento.id", sa_type=SmallInteger)
+    dias_tratamiento: int | None = Field(default=None, sa_type=SmallInteger)
     nivel_resultado: str | None = Field(default=None, sa_type=Text)
     sin_regla: bool = Field(default=False, sa_column_kwargs={"server_default": text("false")})
+
+
+class ConsultaMedicamentoTabla(SQLModel, table=True):
+    """Tabla `consulta_medicamento`: una fila por medicamento de la consulta."""
+
+    __tablename__ = "consulta_medicamento"
+
+    id: int | None = Field(default=None, primary_key=True, sa_column_args=[Identity(always=True)])
+    consulta_id: uuid.UUID = Field(foreign_key="consulta.id", ondelete="CASCADE", sa_type=Uuid)
+    medicamento_id: int = Field(foreign_key="medicamento.id", sa_type=SmallInteger)
+    presentacion_id: int | None = Field(
+        default=None, foreign_key="presentacion.id", sa_type=SmallInteger
+    )
+    unidades: int | None = Field(default=None, sa_type=SmallInteger)
+    frecuencia_horas: int | None = Field(default=None, sa_type=SmallInteger)
 
 
 class ConsultaSintomaTabla(SQLModel, table=True):
@@ -170,6 +249,19 @@ class ConsultaCondicionTabla(SQLModel, table=True):
         primary_key=True, foreign_key="consulta.id", ondelete="CASCADE", sa_type=Uuid
     )
     condicion_id: int = Field(primary_key=True, foreign_key="condicion.id", sa_type=SmallInteger)
+
+
+class ConsultaTratamientoTabla(SQLModel, table=True):
+    """Tabla `consulta_tratamiento`."""
+
+    __tablename__ = "consulta_tratamiento"
+
+    consulta_id: uuid.UUID = Field(
+        primary_key=True, foreign_key="consulta.id", ondelete="CASCADE", sa_type=Uuid
+    )
+    tratamiento_id: int = Field(
+        primary_key=True, foreign_key="tratamiento.id", sa_type=SmallInteger
+    )
 
 
 class ConsultaReglaDisparadaTabla(SQLModel, table=True):
