@@ -8,7 +8,13 @@ from typing import Any
 
 from api.formulario import OPCIONES_DIAS, Estado, contexto_paso
 from api.validacion import MENSAJES, Errores, grupos_paso_2
-from domain.catalogo import FRECUENCIAS_HORAS, Catalogo, MedicamentoCatalogo, Presentacion
+from domain.catalogo import (
+    FRECUENCIAS_HORAS,
+    Catalogo,
+    MedicamentoCatalogo,
+    Presentacion,
+    Termino,
+)
 
 
 def _numero(valor: Decimal) -> str:
@@ -88,6 +94,54 @@ def _contexto_paso_2(estado: Estado, catalogo: Catalogo, errores: Errores) -> di
     return {"grupos": grupos, "datos_js": {"mensajes": MENSAJES}}
 
 
+def _contexto_paso_3(estado: Estado, catalogo: Catalogo, errores: Errores) -> dict[str, Any]:
+    return {
+        "opciones": [(s.codigo, s.nombre, s.codigo in estado.sintomas) for s in catalogo.sintomas],
+        "error": errores.get("grupo-sintomas"),
+    }
+
+
+def _nombres(codigos: tuple[str, ...], opciones: tuple[Termino, ...]) -> list[str]:
+    por_codigo = {o.codigo: o.nombre for o in opciones}
+    return [por_codigo[c] for c in codigos if c in por_codigo]
+
+
+def _contexto_paso_4(estado: Estado, catalogo: Catalogo) -> dict[str, Any]:
+    """Resumen reconstruido con el estado real que llega en la petición, no con uno guardado."""
+    dias = dict(OPCIONES_DIAS).get(estado.dias, estado.dias)
+    medicamentos = []
+    for tarjeta in estado.tarjetas:
+        medicamento = catalogo.medicamento(tarjeta.medicamento)
+        presentacion = medicamento.presentacion(int(tarjeta.dosis)) if medicamento else None
+        if medicamento is None or presentacion is None:  # no ocurre: la ruta valida antes
+            continue
+        medicamentos.append(
+            {
+                "nombre": medicamento.nombre,
+                "dosis": etiqueta_presentacion(presentacion),
+                "frecuencia": etiqueta_frecuencia(int(tarjeta.frecuencia)),
+                "dias": dias,
+            }
+        )
+    grupos = [
+        {
+            "id": f"resumen-{g.clave}",
+            "titulo": g.titulo,
+            "elegidos": _nombres(getattr(estado, g.clave), g.opciones) or [g.ninguna],
+            "editar": g.editar,
+        }
+        for g in grupos_paso_2(catalogo)
+    ]
+    return {
+        "resumen": {
+            "medicamentos": medicamentos,
+            "grupos": grupos,
+            "sintomas": _nombres(estado.sintomas, catalogo.sintomas) or ["Ninguno"],
+        },
+        "editar": {paso: estado.url(paso, volver_resumen=True) for paso in (1, 2, 3)},
+    }
+
+
 def contexto_formulario(
     paso: int, estado: Estado, catalogo: Catalogo, errores: Errores | None = None
 ) -> dict[str, Any]:
@@ -99,4 +153,8 @@ def contexto_formulario(
         contexto.update(_contexto_paso_1(estado, catalogo, errores))
     elif paso == 2:
         contexto.update(_contexto_paso_2(estado, catalogo, errores))
+    elif paso == 3:
+        contexto.update(_contexto_paso_3(estado, catalogo, errores))
+    else:
+        contexto.update(_contexto_paso_4(estado, catalogo))
     return contexto

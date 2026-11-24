@@ -1,2 +1,18 @@
-<h1 id="titulo-paso" class="paso-titulo" tabindex="-1">{{ titulo }}</h1>
-<p class="paso-apoyo">Contenido del paso en construcción.</p>
+{% import "pasos/_campos.html" as c %}
+{# Una sola pregunta en la pantalla: la leyenda del grupo es el encabezado de la página. #}
+<fieldset class="grupo grupo-sintomas{% if error %} grupo-con-error{% endif %}" id="grupo-sintomas"
+          data-grupo="sintomas" aria-describedby="sintomas-ayuda{% if error %} grupo-sintomas-error{% endif %}">
+  <legend class="paso-leyenda">
+    <h1 id="titulo-paso" class="paso-titulo" tabindex="-1">{{ titulo }}</h1>
+  </legend>
+  <p class="paso-apoyo" id="sintomas-ayuda">Marca todos los que tengas. Si no tienes ninguno, puedes continuar.</p>
+  {{ c.mensaje_error("grupo-sintomas", error, "grupo-sintomas-" ~ opciones[0][0]) }}
+  <div class="casillas">
+    {% for codigo, nombre, marcada in opciones %}
+    <label class="casilla" for="grupo-sintomas-{{ codigo }}">
+      <input type="checkbox" id="grupo-sintomas-{{ codigo }}" name="sintomas" value="{{ codigo }}"{% if marcada %} checked{% endif %}>
+      <span>{{ nombre }}</span>
+    </label>
+    {% endfor %}
+  </div>
+</fieldset>

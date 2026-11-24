@@ -35,12 +35,14 @@ Errores = dict[str, str]
 
 @dataclass(frozen=True)
 class Grupo:
-    """Un grupo de casillas del paso 2 con su casilla excluyente."""
+    """Un grupo de casillas del paso 2 con su casilla excluyente y cómo se nombra en el resumen."""
 
     clave: str
     pregunta: str
     aclaracion: str
     ninguna: str
+    titulo: str
+    editar: str
     opciones: tuple[Termino, ...]
 
     @property
@@ -57,12 +59,22 @@ class Grupo:
 def grupos_paso_2(catalogo: Catalogo) -> tuple[Grupo, ...]:
     """Los grupos del paso 2 con opciones en la base; un grupo sin opciones no se pregunta."""
     grupos = (
-        Grupo("alergias", "¿Tienes alguna alergia conocida?", "", "Ninguna", catalogo.alergias),
+        Grupo(
+            "alergias",
+            "¿Tienes alguna alergia conocida?",
+            "",
+            "Ninguna",
+            "Alergias",
+            "las alergias",
+            catalogo.alergias,
+        ),
         Grupo(
             "condiciones",
             "¿Padeces alguna de estas condiciones?",
             "",
             "Ninguna",
+            "Condiciones",
+            "las condiciones",
             catalogo.otras_condiciones,
         ),
         Grupo(
@@ -70,6 +82,8 @@ def grupos_paso_2(catalogo: Catalogo) -> tuple[Grupo, ...]:
             "¿Estás tomando alguno de estos tratamientos?",
             "(los que tomas de forma regular)",
             "Ninguno",
+            "Tratamientos",
+            "los tratamientos",
             catalogo.tratamientos,
         ),
     )

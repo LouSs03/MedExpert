@@ -398,6 +398,55 @@
 /* «Ninguna» va separada del resto por una línea. */
 .casilla-ninguna { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--borde); }
 
+/* ── Paso 3: la leyenda es el encabezado de la página ─────────────────────── */
+
+.paso-leyenda { margin: 0; padding: 0; }
+
+/* ── Paso 4: resumen ───────────────────────────────────────────────────────── */
+
+.resumen-bloque { padding: 20px 0; border-top: 1px solid var(--borde); }
+.resumen-bloque:last-child { padding-bottom: 0; }
+
+.resumen-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.resumen-titulo { margin: 0; color: var(--tinta); font-size: 18px; font-weight: 800; }
+
+.resumen-editar {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 700;
+  text-underline-offset: 3px;
+}
+
+.resumen-medicamentos { display: grid; gap: 12px; margin: 0; padding-left: 24px; }
+.resumen-medicamento { padding-left: 4px; color: var(--tinta); }
+.resumen-medicamento::marker { font-weight: 800; }
+.resumen-medicamento-nombre { font-size: 17px; font-weight: 800; }
+
+.resumen-datos { display: grid; gap: 2px; margin: 6px 0 0; }
+.resumen-datos div { display: flex; flex-wrap: wrap; gap: 0 6px; }
+.resumen-datos dt { color: var(--texto); }
+.resumen-datos dt::after { content: ":"; }
+.resumen-datos dd { margin: 0; color: var(--tinta); font-weight: 600; }
+
+.resumen-lista { display: grid; gap: 4px; margin: 0; padding-left: 20px; color: var(--tinta); }
+
+/* ── Página provisional ────────────────────────────────────────────────────── */
+
+.enviada { text-align: center; }
+.enviada-icono { width: 48px; height: 48px; color: var(--azul); }
+.enviada .paso-titulo { margin-top: 12px; }
+.enviada-acciones { display: flex; flex-direction: column; gap: 12px; margin-top: 28px; }
+
 /* ── Botones ───────────────────────────────────────────────────────────────── */
 
 .pagina-consulta .boton {
@@ -470,6 +519,7 @@
   .campos-dosis { grid-template-columns: 1fr 1fr; }
   .pagina-consulta .boton.boton-agregar { width: auto; }
   .campo-dias .campo { max-width: 320px; }
+  .enviada-acciones { flex-direction: row; justify-content: center; }
 }
 
 /* Dos columnas de casillas; «Ninguna» queda fuera de la rejilla, a ancho completo. */

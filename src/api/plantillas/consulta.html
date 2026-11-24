@@ -5,18 +5,7 @@
 {% block clase_pagina %}pagina-consulta{% endblock %}
 
 {% block pagina %}
-<header class="cabecera">
-  <a class="cabecera-marca" href="/" aria-label="MedExpert, ir al inicio">
-    {{ i.logo() }}<span>MedExpert</span>
-  </a>
-  <nav class="cabecera-enlaces" aria-label="Secciones">
-    <a href="/">Inicio</a>
-    <a href="/#como-funciona">Cómo funciona</a>
-    <a href="/#base-de-reglas">Base de reglas</a>
-    <a href="/#acerca">Acerca del proyecto</a>
-  </nav>
-  <a class="boton boton-secundario cabecera-salir" href="/">Salir</a>
-</header>
+{% include "_cabecera_consulta.html" %}
 
 {% include "_aviso.html" %}
 
