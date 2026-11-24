@@ -78,6 +78,41 @@ def test_no_altera_mensajes_sin_secretos(
     assert salida.getvalue().strip() == "INFO Base de conocimiento cargada: 30 reglas"
 
 
+def test_conserva_los_argumentos_para_el_formateador_de_acceso_de_uvicorn() -> None:
+    """El formateador de acceso desempaqueta record.args: el filtro no debe dejarlo en None."""
+    from uvicorn.logging import AccessFormatter
+
+    salida = io.StringIO()
+    manejador = logging.StreamHandler(salida)
+    manejador.setFormatter(AccessFormatter('%(client_addr)s - "%(request_line)s" %(status_code)s'))
+    manejador.addFilter(FiltroSecretos())
+    logger = logging.getLogger("prueba.acceso")
+    logger.handlers = [manejador]
+    logger.propagate = False
+    logger.setLevel(logging.INFO)
+    try:
+        logger.info(
+            '%s - "%s %s HTTP/%s" %d', "127.0.0.1:5000", "GET", "/consulta/paso/1", "1.1", 200
+        )
+    finally:
+        logger.handlers = []
+
+    assert salida.getvalue().strip() == '127.0.0.1:5000 - "GET /consulta/paso/1 HTTP/1.1" 200 OK'
+
+
+def test_redacta_un_secreto_repartido_entre_plantilla_y_argumento(
+    capturado: tuple[logging.Logger, io.StringIO, logging.Handler],
+) -> None:
+    logger, salida, manejador = capturado
+    manejador.addFilter(FiltroSecretos())
+
+    logger.error("conexión postgresql://%s@host/db", "u:clave")
+
+    texto = salida.getvalue()
+    assert "clave" not in texto
+    assert REDACTADO in texto
+
+
 def test_configurar_logging_instala_el_filtro_en_los_manejadores_raiz() -> None:
     salida = io.StringIO()
     manejador = logging.StreamHandler(salida)

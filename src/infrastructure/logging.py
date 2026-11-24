@@ -24,10 +24,28 @@ class FiltroSecretos(logging.Filter):
             texto = texto.replace(secreto, REDACTADO)
         return PATRON_URL_POSTGRES.sub(REDACTADO, texto)
 
+    def _redactar_argumento(self, valor: object) -> object:
+        """Devuelve el argumento intacto si no tiene secretos (conserva su tipo, p. ej. para %d)."""
+        texto = str(valor)
+        limpio = self.redactar(texto)
+        return valor if limpio == texto else limpio
+
     def filter(self, record: logging.LogRecord) -> bool:
-        """Sanea mensaje, argumentos, traza de la excepción y pila; nunca descarta el registro."""
-        record.msg = self.redactar(record.getMessage())
-        record.args = None
+        """Sanea mensaje, argumentos, traza de la excepción y pila; nunca descarta el registro.
+
+        Redacta cada argumento por separado, sin aplanarlos: hay formateadores (el de acceso de
+        uvicorn) que leen `record.args` por posición. Si el mensaje armado aún conserva un
+        secreto (en la plantilla, o repartido entre plantilla y argumentos), se aplana ya
+        redactado. La plantilla no se redacta sola: borraría sus marcadores %s.
+        """
+        if isinstance(record.args, tuple):
+            record.args = tuple(self._redactar_argumento(a) for a in record.args)
+        elif isinstance(record.args, dict):
+            record.args = {k: self._redactar_argumento(v) for k, v in record.args.items()}
+        mensaje = record.getMessage()
+        if self.redactar(mensaje) != mensaje:
+            record.msg = self.redactar(mensaje)
+            record.args = None
         if record.exc_info:
             if not record.exc_text:
                 record.exc_text = logging.Formatter().formatException(record.exc_info)

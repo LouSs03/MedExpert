@@ -27,7 +27,12 @@ from infrastructure.db.postgres_regla_repository import PostgresReglaRepository
 from infrastructure.inference.clips_motor_inferencia import ClipsMotorInferencia
 from infrastructure.inference.fabrica_entorno import FabricaEntornoClips
 
-pytestmark = pytest.mark.aceptacion
+# Prueban el motor anterior (reglas del esquema v1), que ya no se ejecuta. No se borran: su
+# cobertura es la referencia para el motor de cinco niveles.
+pytestmark = [
+    pytest.mark.aceptacion,
+    pytest.mark.skip(reason="se rehace con el motor de cinco niveles"),
+]
 
 BIBLIOTECA: dict[str, Any] = yaml.safe_load(
     (Path(__file__).parent / "casos_reglas.yaml").read_text(encoding="utf-8")

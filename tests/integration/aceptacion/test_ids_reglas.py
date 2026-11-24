@@ -9,7 +9,12 @@ from sqlalchemy import Engine
 
 from infrastructure.db.postgres_regla_repository import PostgresReglaRepository
 
-pytestmark = pytest.mark.integration
+# Prueban el motor anterior (reglas del esquema v1), que ya no se ejecuta. No se borran: su
+# cobertura es la referencia para el motor de cinco niveles.
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.skip(reason="se rehace con el motor de cinco niveles"),
+]
 
 CASOS: list[dict[str, Any]] = yaml.safe_load(
     (Path(__file__).parent / "casos_reglas.yaml").read_text(encoding="utf-8")

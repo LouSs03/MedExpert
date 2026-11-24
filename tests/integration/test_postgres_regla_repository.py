@@ -7,7 +7,12 @@ from sqlmodel import Session
 from domain.nivel import EstadoRegla
 from infrastructure.db.postgres_regla_repository import PostgresReglaRepository
 
-pytestmark = pytest.mark.integration
+# Prueban el motor anterior (reglas del esquema v1), que ya no se ejecuta. No se borran: su
+# cobertura es la referencia para el motor de cinco niveles.
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.skip(reason="se rehace con el motor de cinco niveles"),
+]
 
 MEDICAMENTOS = ["PARACETAMOL", "IBUPROFENO"]
 SINTOMAS = [
