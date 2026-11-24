@@ -107,7 +107,7 @@ def test_progreso_etiqueta_y_situaciones(paso: int) -> None:
 
 
 def test_nombres_de_los_pasos() -> None:
-    assert NOMBRES_PASOS == ("Medicamentos", "Alergias y enfermedades", "Síntomas", "Resumen")
+    assert NOMBRES_PASOS == ("Medicamentos", "Tu salud", "Síntomas", "Resumen")
 
 
 def test_navegacion_normal() -> None:

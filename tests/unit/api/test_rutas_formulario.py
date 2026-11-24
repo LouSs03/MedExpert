@@ -11,7 +11,11 @@ from domain.catalogo import Catalogo
 from fakes.catalogo import CATALOGO, CATALOGO_FICTICIO
 
 AVISO = "Prototipo académico: no reemplaza la consulta médica o farmacéutica."
-NOMBRES = ("Medicamentos", "Alergias y enfermedades", "Síntomas", "Resumen")
+NOMBRES = ("Medicamentos", "Tu salud", "Síntomas", "Resumen")
+PASO_1 = {"medicamento_1": "PARACETAMOL", "dosis_1": "1", "frecuencia_1": "8", "dias": "3"}
+PASO_2 = {"sin_alergias": "1", "sin_condiciones": "1", "sin_tratamientos": "1"}
+COMPLETO = {**PASO_1, **PASO_2}
+"""Pasos 1 y 2 completos: sin ellos no se puede mostrar un paso posterior."""
 
 
 def _cliente(catalogo: Catalogo | None = CATALOGO, reglas: int = 33) -> TestClient:
@@ -36,7 +40,7 @@ def _progreso(html: str) -> list[tuple[str, bool]]:
 
 @pytest.mark.parametrize("paso", [1, 2, 3, 4])
 def test_cada_paso_tiene_aviso_cabecera_y_progreso(paso: int) -> None:
-    respuesta = _cliente().get(f"/consulta/paso/{paso}")
+    respuesta = _cliente().get(f"/consulta/paso/{paso}", params=COMPLETO)
 
     assert respuesta.status_code == 200
     html = respuesta.text
@@ -54,7 +58,7 @@ def test_cada_paso_tiene_aviso_cabecera_y_progreso(paso: int) -> None:
 
 
 def test_paso_completado_lleva_check_y_los_demas_su_numero() -> None:
-    html = _cliente().get("/consulta/paso/3").text
+    html = _cliente().get("/consulta/paso/3", params=COMPLETO).text
     circulos = re.findall(
         r'<span class="progreso-circulo" aria-hidden="true">(.*?)</span>', html, re.S
     )
@@ -74,7 +78,7 @@ def test_paso_1_solo_tiene_siguiente() -> None:
 
 @pytest.mark.parametrize("paso", [2, 3])
 def test_pasos_intermedios_tienen_atras_y_siguiente(paso: int) -> None:
-    html = _cliente().get(f"/consulta/paso/{paso}").text
+    html = _cliente().get(f"/consulta/paso/{paso}", params=COMPLETO).text
 
     assert f'action="/consulta/paso/{paso + 1}"' in html
     assert ">Siguiente</button>" in html
@@ -84,7 +88,7 @@ def test_pasos_intermedios_tienen_atras_y_siguiente(paso: int) -> None:
 
 
 def test_resumen_envia_la_consulta_por_post() -> None:
-    html = _cliente().get("/consulta/paso/4").text
+    html = _cliente().get("/consulta/paso/4", params=COMPLETO).text
 
     assert re.search(r'<form[^>]*method="post"[^>]*action="/consulta"', html)
     assert ">Enviar consulta</button>" in html
@@ -93,7 +97,7 @@ def test_resumen_envia_la_consulta_por_post() -> None:
 
 @pytest.mark.parametrize("paso", [1, 2, 3])
 def test_desde_editar_el_principal_guarda_y_vuelve_al_resumen(paso: int) -> None:
-    html = _cliente().get(f"/consulta/paso/{paso}", params={"volver": "resumen"}).text
+    html = _cliente().get(f"/consulta/paso/{paso}", params={**COMPLETO, "volver": "resumen"}).text
 
     assert 'action="/consulta/paso/4"' in html
     assert ">Guardar y volver al resumen</button>" in html
@@ -105,13 +109,7 @@ def test_el_estado_de_otros_pasos_viaja_en_campos_ocultos() -> None:
         _cliente()
         .get(
             "/consulta/paso/2",
-            params={
-                "medicamento_1": "PARACETAMOL",
-                "dosis_1": "1",
-                "frecuencia_1": "8",
-                "dias": "3",
-                "sintomas": "FIEBRE",
-            },
+            params={**PASO_1, "sintomas": "FIEBRE"},
         )
         .text
     )

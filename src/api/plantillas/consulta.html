@@ -58,6 +58,7 @@
                 formmethod="get" formnovalidate data-atras>Atrás</button>
         {% endif %}
       </div>
+      {% if datos_js %}<script type="application/json" id="datos-formulario">{{ datos_js|tojson }}</script>{% endif %}
     </form>
   </div>
 </main>

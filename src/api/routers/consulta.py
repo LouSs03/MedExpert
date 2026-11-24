@@ -20,7 +20,9 @@ from api.esquemas import (
     ResultadoDTO,
     a_resultado_dto,
 )
-from api.formulario import TOTAL_PASOS, Estado, contexto_paso
+from api.formulario import TOTAL_PASOS, Estado
+from api.validacion import Errores, primer_paso_incompleto
+from api.vista_pasos import contexto_formulario
 from application.casos_uso.cargar_catalogo import CatalogoCargado
 from application.casos_uso.evaluar_consulta import EvaluarConsulta
 from domain.catalogo import Catalogo
@@ -52,15 +54,16 @@ def _enumerar(nombres: list[str]) -> str:
 def _paso(
     request: Request,
     plantillas: Jinja2Templates,
+    catalogo: Catalogo,
     paso: int,
     estado: Estado,
-    status_code: int = 200,
+    errores: Errores | None = None,
 ) -> HTMLResponse:
     return plantillas.TemplateResponse(
         request,
         "consulta.html",
-        {"aviso": AVISO, **contexto_paso(paso, estado)},
-        status_code=status_code,
+        {"aviso": AVISO, **contexto_formulario(paso, estado, catalogo, errores)},
+        status_code=422 if errores else 200,
     )
 
 
@@ -93,12 +96,22 @@ def mostrar_paso(
     catalogo: CatalogoDep,
     paso: Annotated[int, Path(ge=1, le=TOTAL_PASOS)],
 ) -> HTMLResponse:
-    """Muestra uno de los cuatro pasos con el estado que viaja en la URL."""
+    """Muestra uno de los cuatro pasos con el estado que viaja en la URL.
+
+    Si algún paso anterior está incompleto (al avanzar o al manipular la URL), se muestra ese
+    paso con sus errores junto a cada campo y estado 422.
+    """
     estado = Estado.desde(request.query_params)
     accion = request.query_params.get("accion", "")
     if paso == 1 and accion:
+        # «Agregar» o «Quitar» sin JavaScript: vuelve al paso 1 sin validar.
         estado = estado.aplicar(accion, maximo=len(catalogo.medicamentos))
-    return _paso(request, plantillas, paso, estado)
+        return _paso(request, plantillas, catalogo, 1, estado)
+    incompleto = primer_paso_incompleto(paso, estado, catalogo)
+    if incompleto is not None:
+        anterior, errores = incompleto
+        return _paso(request, plantillas, catalogo, anterior, estado, errores)
+    return _paso(request, plantillas, catalogo, paso, estado)
 
 
 @router.post(

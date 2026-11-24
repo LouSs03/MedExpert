@@ -7,8 +7,9 @@ las opciones que se ofrecen salen siempre del catálogo leído de la base.
 Campos:
     medicamento_N, dosis_N, frecuencia_N   tarjeta N del paso 1 (código, id de presentación, horas)
     dias                                   días de tratamiento (paso 1)
-    alergias, sin_alergias                 paso 2, primer grupo
-    condiciones, sin_condiciones           paso 2, segundo grupo
+    alergias, sin_alergias                 paso 2, alergias (condiciones ALERGIA_)
+    condiciones, sin_condiciones           paso 2, resto de condiciones
+    tratamientos, sin_tratamientos         paso 2, tratamientos de uso regular
     sintomas                               paso 3
     volver=resumen                         se llegó desde «Editar» del resumen
 """
@@ -20,10 +21,10 @@ from typing import Any, Protocol
 from urllib.parse import urlencode
 
 TOTAL_PASOS = 4
-NOMBRES_PASOS = ("Medicamentos", "Alergias y enfermedades", "Síntomas", "Resumen")
+NOMBRES_PASOS = ("Medicamentos", "Tu salud", "Síntomas", "Resumen")
 TITULOS_PASOS = (
     "¿Qué medicamentos piensas tomar?",
-    "¿Tienes alergias o enfermedades?",
+    "Cuéntanos sobre tu salud",
     "¿Qué síntomas presentas?",
     "Revisa tu consulta antes de enviarla",
 )
@@ -31,6 +32,14 @@ PASO_RESUMEN = 4
 VOLVER_RESUMEN = "resumen"
 MAXIMO_TARJETAS = 20
 """Tope defensivo de tarjetas leídas de la URL; el formulario ofrece una por producto."""
+
+DIAS_MAXIMO_LISTADO = 10
+DIAS_MAS_DE_MAXIMO = 11
+"""«Más de 10 días» se guarda como 11. No es un tope clínico: el motor decide (reglas N4)."""
+OPCIONES_DIAS = (
+    *((str(n), "1 día" if n == 1 else f"{n} días") for n in range(1, DIAS_MAXIMO_LISTADO + 1)),
+    (str(DIAS_MAS_DE_MAXIMO), f"Más de {DIAS_MAXIMO_LISTADO} días"),
+)
 
 _CAMPO_TARJETA = re.compile(r"^(medicamento|dosis|frecuencia)_(\d{1,3})$")
 
@@ -76,6 +85,8 @@ class Estado:
     sin_alergias: bool = False
     condiciones: tuple[str, ...] = ()
     sin_condiciones: bool = False
+    tratamientos: tuple[str, ...] = ()
+    sin_tratamientos: bool = False
     sintomas: tuple[str, ...] = ()
     volver_resumen: bool = False
 
@@ -95,6 +106,7 @@ class Estado:
         )
         alergias = _lista(datos, "alergias")
         condiciones = _lista(datos, "condiciones")
+        tratamientos = _lista(datos, "tratamientos")
         return cls(
             tarjetas=tarjetas or (Tarjeta(),),
             dias=_primero(datos, "dias"),
@@ -103,6 +115,8 @@ class Estado:
             sin_alergias=bool(_primero(datos, "sin_alergias")) and not alergias,
             condiciones=condiciones,
             sin_condiciones=bool(_primero(datos, "sin_condiciones")) and not condiciones,
+            tratamientos=tratamientos,
+            sin_tratamientos=bool(_primero(datos, "sin_tratamientos")) and not tratamientos,
             sintomas=_lista(datos, "sintomas"),
             volver_resumen=_primero(datos, "volver") == VOLVER_RESUMEN,
         )
@@ -125,6 +139,8 @@ class Estado:
                 *([("sin_alergias", "1")] if self.sin_alergias else []),
                 *(("condiciones", c) for c in self.condiciones),
                 *([("sin_condiciones", "1")] if self.sin_condiciones else []),
+                *(("tratamientos", c) for c in self.tratamientos),
+                *([("sin_tratamientos", "1")] if self.sin_tratamientos else []),
             ]
         if paso == 3:
             return [("sintomas", s) for s in self.sintomas]

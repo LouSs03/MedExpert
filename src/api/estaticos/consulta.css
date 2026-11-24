@@ -216,6 +216,188 @@
   font-size: 16px;
 }
 
+/* ── Campos ────────────────────────────────────────────────────────────────── */
+
+.pagina-consulta fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+
+.campo { display: grid; gap: 6px; }
+
+.campo-etiqueta {
+  color: var(--tinta);
+  font-size: 15px;
+  font-weight: 700;
+}
+.campo-aclaracion { color: var(--texto); font-weight: 500; }
+
+.campo-control {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 44px 10px 14px;
+  border: 1.5px solid var(--borde-control);
+  border-radius: var(--radio-control);
+  background: var(--blanco)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 9l6 6 6-6' fill='none' stroke='%230F2430' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    no-repeat right 14px center / 18px;
+  color: var(--tinta);
+  font: inherit;
+  font-size: 16px; /* 16px evita el zoom automático de iOS al enfocar */
+  appearance: none;
+  cursor: pointer;
+}
+.campo-control:hover:not(:disabled) { border-color: var(--azul); }
+
+/* Deshabilitado hasta elegir el medicamento: texto guía legible (7.29:1 sobre la superficie). */
+.campo-control:disabled {
+  border-color: var(--borde);
+  background-color: var(--superficie);
+  color: var(--texto);
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+.campo-error {
+  margin: 0;
+  color: var(--error);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.campo-con-error .campo-control { border: 2px solid var(--error); }
+
+/* ── Paso 1: tarjetas de medicamentos ──────────────────────────────────────── */
+
+.tarjetas { display: grid; gap: 16px; }
+
+.pagina-consulta .tarjeta-medicamento {
+  position: relative;
+  padding: 16px;
+  border: 1px solid var(--borde);
+  border-radius: 16px;
+  background: var(--superficie);
+}
+
+/* float + width: la leyenda queda dentro de la caja en lugar de cortar el borde. */
+.tarjeta-titulo {
+  float: left;
+  width: 100%;
+  margin: 0 0 12px;
+  padding: 0;
+  color: var(--tinta);
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 44px;
+}
+.tarjeta-titulo + * { clear: both; }
+
+.boton-quitar {
+  position: absolute;
+  top: 16px;
+  right: 12px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--azul);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.boton-quitar:hover { color: var(--azul-oscuro); }
+.boton-quitar[hidden] { display: none; }
+
+.tarjeta-campos { display: grid; gap: 16px; clear: both; }
+.campos-dosis { display: grid; gap: 16px; }
+
+.pagina-consulta .boton.boton-agregar {
+  width: 100%;
+  margin-top: 16px;
+  border: 2px dashed var(--azul);
+  background: var(--blanco);
+  color: var(--azul);
+}
+.pagina-consulta .boton.boton-agregar:hover { background: var(--azul-claro); color: var(--azul-oscuro); }
+.pagina-consulta .boton-agregar[hidden] { display: none; }
+
+.campo-dias { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--borde); }
+
+/* ── Paso 2 y 3: grupos de casillas ────────────────────────────────────────── */
+
+.pagina-consulta .grupo { margin-bottom: 28px; }
+.pagina-consulta .grupo:last-of-type { margin-bottom: 0; }
+
+.grupo-pregunta {
+  margin: 0 0 12px;
+  padding: 0;
+  color: var(--tinta);
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.35;
+}
+.grupo-aclaracion { color: var(--texto); font-size: 15px; font-weight: 500; }
+
+.grupo .campo-error { margin-bottom: 10px; }
+.grupo-con-error .casillas,
+.grupo-con-error .casilla-ninguna { padding-left: 12px; border-left: 4px solid var(--error); }
+
+/* Todas las opciones visibles, sin acordeones ni cajas con scroll: una opción que no se ve es
+   una opción que no se marca. Una columna en celular; dos desde 640px (ver al final). */
+.casillas { display: grid; gap: 8px; }
+
+.casilla {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-control);
+  background: var(--blanco);
+  color: var(--tinta);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.casilla:hover { border-color: var(--azul); }
+/* Casilla propia: su borde #46555F (7.71:1) cumple el 3:1 de WCAG 1.4.11 en cualquier navegador;
+   marcada, fondo #0B6FA4 con la marca en blanco (5.49:1). La fila (borde #D9E2E8) es solo el área
+   táctil ampliada de la etiqueta, no el control. */
+.casilla input {
+  display: grid;
+  flex-shrink: 0;
+  place-content: center;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  border: 2px solid var(--borde-control);
+  border-radius: 6px;
+  background: var(--blanco);
+  appearance: none;
+  cursor: pointer;
+}
+.casilla input::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  background: var(--blanco);
+  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0, 43% 62%);
+  transform: scale(0);
+}
+.casilla input:checked { border-color: var(--azul); background: var(--azul); }
+.casilla input:checked::before { transform: scale(1); }
+@media (forced-colors: active) {
+  .casilla input { appearance: auto; }
+}
+.casilla:has(input:checked) { border-color: var(--azul); background: var(--azul-claro); }
+.casilla:has(input:focus-visible) { outline: 3px solid var(--azul); outline-offset: 2px; }
+.casilla input:focus-visible { outline: none; }
+
+/* «Ninguna» va separada del resto por una línea. */
+.casilla-ninguna { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--borde); }
+
 /* ── Botones ───────────────────────────────────────────────────────────────── */
 
 .pagina-consulta .boton {
@@ -282,6 +464,17 @@
      el principal para que Intro avance. */
   .paso-pie { flex-direction: row-reverse; justify-content: space-between; }
   .paso-pie .boton { width: auto; min-width: 140px; }
+
+  .pagina-consulta .tarjeta-medicamento { padding: 20px 24px; }
+  .boton-quitar { top: 20px; right: 16px; }
+  .campos-dosis { grid-template-columns: 1fr 1fr; }
+  .pagina-consulta .boton.boton-agregar { width: auto; }
+  .campo-dias .campo { max-width: 320px; }
+}
+
+/* Dos columnas de casillas; «Ninguna» queda fuera de la rejilla, a ancho completo. */
+@media (min-width: 640px) {
+  .casillas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (min-width: 900px) {

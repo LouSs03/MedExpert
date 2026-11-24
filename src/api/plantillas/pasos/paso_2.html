@@ -1,2 +1,26 @@
+{% import "pasos/_campos.html" as c %}
 <h1 id="titulo-paso" class="paso-titulo" tabindex="-1">{{ titulo }}</h1>
-<p class="paso-apoyo">Contenido del paso en construcción.</p>
+<p class="paso-apoyo">Responde cada grupo: marca lo que te aplique o, si nada te aplica, «Ninguna» o «Ninguno».</p>
+
+{% for g in grupos %}
+<fieldset class="grupo{% if g.error %} grupo-con-error{% endif %}" id="{{ g.id }}" data-grupo="{{ g.campo }}"
+          {%- if g.error %} aria-describedby="{{ g.id }}-error"{% endif %}>
+  <legend class="grupo-pregunta">{{ g.pregunta }}{% if g.aclaracion %} <span class="grupo-aclaracion">{{ g.aclaracion }}</span>{% endif %}</legend>
+  {{ c.mensaje_error(g.id, g.error, g.id ~ "-" ~ g.opciones[0][0]) }}
+  <div class="casillas">
+    {% for codigo, nombre, marcada in g.opciones %}
+    <label class="casilla" for="{{ g.id }}-{{ codigo }}">
+      <input type="checkbox" id="{{ g.id }}-{{ codigo }}" name="{{ g.campo }}" value="{{ codigo }}"{% if marcada %} checked{% endif %}>
+      <span>{{ nombre }}</span>
+    </label>
+    {% endfor %}
+  </div>
+  <div class="casilla-ninguna">
+    <label class="casilla" for="{{ g.campo_ninguna }}">
+      <input type="checkbox" id="{{ g.campo_ninguna }}" name="{{ g.campo_ninguna }}" value="1" data-ninguna
+             {%- if g.ninguna_marcada %} checked{% endif %}>
+      <span>{{ g.ninguna }}</span>
+    </label>
+  </div>
+</fieldset>
+{% endfor %}
