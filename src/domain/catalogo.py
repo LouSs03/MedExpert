@@ -2,8 +2,11 @@
 
 El catálogo se lee siempre de la base (medicamento, presentacion, condicion, sintoma,
 tratamiento): aquí no hay ninguna opción escrita a mano. Lo único fijo son las frecuencias
-candidatas que ofrece el formulario, y de ellas solo se muestran las que respetan el intervalo
-mínimo de la presentación elegida.
+que ofrece el formulario.
+
+El formulario ofrece siempre las cinco frecuencias, sin filtrar por el intervalo mínimo de la
+presentación: debe poder declararse una frecuencia insegura, igual que una dosis alta. Detectarla
+es trabajo del motor (regla N3-06), no del formulario.
 """
 
 from collections.abc import Iterable
@@ -11,7 +14,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 FRECUENCIAS_HORAS = (4, 6, 8, 12, 24)
-"""Frecuencias candidatas («cada N horas») entre las que el formulario elige las permitidas."""
+"""Frecuencias que ofrece el formulario («cada N horas»), siempre las cinco."""
 
 PREFIJO_ALERGIA = "ALERGIA_"
 """Las condiciones cuyo código empieza así se preguntan como alergias."""
@@ -35,11 +38,6 @@ class Presentacion:
     unidades_por_toma: int
     intervalo_minimo_horas: int
 
-    @property
-    def frecuencias(self) -> tuple[int, ...]:
-        """Frecuencias candidatas iguales o mayores al intervalo mínimo de esta presentación."""
-        return tuple(h for h in FRECUENCIAS_HORAS if h >= self.intervalo_minimo_horas)
-
 
 @dataclass(frozen=True)
 class MedicamentoCatalogo:
@@ -53,13 +51,6 @@ class MedicamentoCatalogo:
     def presentacion(self, presentacion_id: int) -> Presentacion | None:
         """Devuelve la presentación de este medicamento con ese id, o None si no es suya."""
         return next((p for p in self.presentaciones if p.id == presentacion_id), None)
-
-    @property
-    def frecuencias(self) -> tuple[int, ...]:
-        """Frecuencias admitidas por alguna de sus presentaciones (antes de elegir la dosis)."""
-        return tuple(
-            h for h in FRECUENCIAS_HORAS if any(h in p.frecuencias for p in self.presentaciones)
-        )
 
 
 def _por_codigo[T: (Termino, MedicamentoCatalogo)](opciones: Iterable[T]) -> dict[str, T]:
@@ -111,11 +102,14 @@ class TomaMedicamento:
     frecuencia_horas: int
 
     def __post_init__(self) -> None:
-        """Comprueba que la dosis sea del medicamento y que la frecuencia se haya ofrecido."""
+        """Comprueba que la dosis sea del medicamento y que la frecuencia sea una de las ofrecidas.
+
+        No compara la frecuencia con el intervalo mínimo: eso lo evalúa el motor (N3-06).
+        """
         if self.medicamento.presentacion(self.presentacion.id) != self.presentacion:
             raise ValueError("La dosis elegida no corresponde al medicamento.")
-        if self.frecuencia_horas not in self.presentacion.frecuencias:
-            raise ValueError("La frecuencia elegida no se ofrece para esa dosis.")
+        if self.frecuencia_horas not in FRECUENCIAS_HORAS:
+            raise ValueError("La frecuencia elegida no es una de las que ofrece el formulario.")
 
     @property
     def unidades(self) -> int:
@@ -128,7 +122,7 @@ class DatosConsulta:
     """Lo que la persona indicó en el formulario; se registra sin datos personales.
 
     Los días solo se comprueban como dato completo (al menos 1): si son seguros o no lo decide
-    el motor (reglas N4), nunca el formulario.
+    el motor (reglas N4), nunca el formulario. La opción «Más de 10 días» se guarda como 11.
     """
 
     medicamentos: tuple[TomaMedicamento, ...]

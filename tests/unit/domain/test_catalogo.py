@@ -1,53 +1,32 @@
 """Catálogo del formulario (esquema v2) y datos de una consulta."""
 
-from decimal import Decimal
-
 import pytest
 
 from domain.catalogo import (
     FRECUENCIAS_HORAS,
     DatosConsulta,
     MedicamentoCatalogo,
-    Presentacion,
     TomaMedicamento,
 )
 from fakes.catalogo import (
     ALERGIA_ANALGESICOS,
     ALERGIA_LACTOSA,
     CATALOGO,
-    CETIRIZINA,
     IBUPROFENO,
     PANADOL,
     PARACETAMOL,
 )
 
 
-@pytest.mark.parametrize(
-    "intervalo, esperadas",
-    [
-        (1, (4, 6, 8, 12, 24)),
-        (4, (4, 6, 8, 12, 24)),
-        (6, (6, 8, 12, 24)),
-        (8, (8, 12, 24)),
-        (12, (12, 24)),
-        (24, (24,)),
-        (48, ()),
-    ],
-)
-def test_frecuencias_iguales_o_mayores_al_intervalo_minimo(
-    intervalo: int, esperadas: tuple[int, ...]
-) -> None:
-    assert Presentacion(1, Decimal("500"), 1, intervalo).frecuencias == esperadas
-
-
-def test_las_frecuencias_candidatas_son_las_del_formulario() -> None:
+def test_las_frecuencias_ofrecidas_son_siempre_las_cinco() -> None:
     assert FRECUENCIAS_HORAS == (4, 6, 8, 12, 24)
 
 
-def test_frecuencias_del_medicamento_antes_de_elegir_la_dosis() -> None:
-    # Ibuprofeno: 400 y 600 mg cada 6 h como mínimo, 800 mg cada 8 h.
-    assert IBUPROFENO.frecuencias == (6, 8, 12, 24)
-    assert CETIRIZINA.frecuencias == (12, 24)
+@pytest.mark.parametrize("frecuencia", [4, 6])
+def test_se_puede_declarar_una_frecuencia_menor_al_intervalo_minimo(frecuencia: int) -> None:
+    """Ibuprofeno 800 mg tiene intervalo mínimo de 8 h: detectarlo es del motor (N3-06)."""
+    toma = _toma(IBUPROFENO, presentacion=8, frecuencia=frecuencia)
+    assert toma.frecuencia_horas < toma.presentacion.intervalo_minimo_horas
 
 
 def test_alergias_por_prefijo_y_resto_de_condiciones_en_orden() -> None:
@@ -88,9 +67,10 @@ def test_toma_rechaza_dosis_de_otro_medicamento() -> None:
         TomaMedicamento(PARACETAMOL, PANADOL.presentaciones[0], 8)
 
 
-def test_toma_rechaza_frecuencia_no_ofrecida() -> None:
+@pytest.mark.parametrize("frecuencia", [0, 3, 5, 48])
+def test_toma_rechaza_frecuencia_fuera_de_las_cinco(frecuencia: int) -> None:
     with pytest.raises(ValueError, match="frecuencia"):
-        _toma(IBUPROFENO, presentacion=8, frecuencia=6)
+        _toma(IBUPROFENO, presentacion=6, frecuencia=frecuencia)
 
 
 def test_paracetamol_y_panadol_juntos_si_estan_permitidos() -> None:
