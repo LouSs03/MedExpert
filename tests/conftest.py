@@ -29,12 +29,25 @@ def interpretar_url(valor: str) -> URL | None:
         return None
 
 
+def _proyecto_pooler(url: URL) -> str:
+    """Ref del proyecto en un usuario del pooler de Supabase («postgres.<ref>»), o ""."""
+    usuario = url.username or ""
+    return usuario.split(".", 1)[1].lower() if "." in usuario else ""
+
+
 def misma_base(a: URL, b: URL) -> bool:
-    """Indica si dos URL apuntan al mismo host, puerto y base de datos."""
+    """Indica si dos URL apuntan a la misma base: mismo host, puerto, base y proyecto.
+
+    En el pooler de Supabase todos los proyectos de una región comparten host, puerto y nombre
+    de base: el proyecto lo identifica el sufijo del usuario («postgres.<ref>»). Sin ese sufijo
+    se asume el mismo proyecto, así que dos roles distintos de un mismo servidor siguen contando
+    como la misma base (la opción segura).
+    """
     return (
         (a.host or "").lower() == (b.host or "").lower()
         and (a.port or 5432) == (b.port or 5432)
         and (a.database or "") == (b.database or "")
+        and _proyecto_pooler(a) == _proyecto_pooler(b)
     )
 
 
