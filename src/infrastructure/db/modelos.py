@@ -8,9 +8,8 @@ Las columnas con valor por defecto en el servidor (`consulta.id`, `creado_en`) y
 identidad (`id` de catálogos, `regla`, `regla_mensaje` y `consulta_medicamento`, GENERATED
 ALWAYS) deben omitirse al insertar, para que las genere la base.
 
-Pendiente del motor de cinco niveles: `ReglaTabla`, `ReglaSintomaTabla` y `ReglaCondicionTabla`
-siguen describiendo el esquema v1 (en v2 las premisas viven en `regla_premisa`). Solo las usa el
-lector de reglas antiguo, que ya no se ejecuta al arrancar.
+El motor lee las reglas de la vista `v_reglas_motor` (consulta en texto); `ReglaTabla` y
+`ReglaPremisaTabla` documentan las tablas y sirven para conteos.
 """
 
 import uuid
@@ -122,12 +121,14 @@ class CondicionTabla(SQLModel, table=True):
 
 
 class ReglaTabla(SQLModel, table=True):
-    """Tabla `regla`: una fila por versión de regla."""
+    """Tabla `regla`: una fila por versión de regla (esquema v2)."""
 
     __tablename__ = "regla"
     __table_args__ = (
+        CheckConstraint("nivel_motor >= 1 AND nivel_motor <= 5", name="regla_nivel_motor_check"),
         CheckConstraint(
-            "nivel = ANY (ARRAY['ORIENTAR', 'ADVERTIR', 'DERIVAR'])", name="regla_nivel_check"
+            "nivel_resultado = ANY (ARRAY['ORIENTAR', 'ADVERTIR', 'DERIVAR'])",
+            name="regla_nivel_resultado_check",
         ),
         CheckConstraint(
             "estado = ANY (ARRAY['pendiente', 'aprobada', 'rechazada'])", name="regla_estado_check"
@@ -138,12 +139,13 @@ class ReglaTabla(SQLModel, table=True):
     id: int = Field(primary_key=True, sa_column_args=[Identity(always=True)])
     codigo: str = Field(sa_type=Text)
     version: int = Field(sa_type=SmallInteger)
-    medicamento_id: int = Field(foreign_key="medicamento.id", sa_type=SmallInteger)
-    nivel: str = Field(sa_type=Text)
-    sin_condiciones: bool
+    nivel_motor: int = Field(sa_type=SmallInteger)
+    tipo: str = Field(sa_type=Text)
+    nivel_resultado: str = Field(sa_type=Text)
     especificidad: int = Field(sa_type=SmallInteger)
     estado: str = Field(sa_type=Text)
     aprobada_por: str | None = Field(default=None, sa_type=Text)
+    colegiatura: str | None = Field(default=None, sa_type=Text)
     fecha_aprobacion: date | None = Field(default=None, sa_type=Date)
     fuente: str | None = Field(default=None, sa_type=Text)
     creado_en: datetime | None = Field(
@@ -154,22 +156,18 @@ class ReglaTabla(SQLModel, table=True):
     )
 
 
-class ReglaSintomaTabla(SQLModel, table=True):
-    """Tabla `regla_sintoma`: síntomas requeridos por cada versión de regla."""
+class ReglaPremisaTabla(SQLModel, table=True):
+    """Tabla `regla_premisa`: premisas de cada versión de regla (mismo tipo: O; distinto: Y)."""
 
-    __tablename__ = "regla_sintoma"
+    __tablename__ = "regla_premisa"
 
-    regla_id: int = Field(primary_key=True, foreign_key="regla.id", ondelete="CASCADE")
-    sintoma_id: int = Field(primary_key=True, foreign_key="sintoma.id", sa_type=SmallInteger)
-
-
-class ReglaCondicionTabla(SQLModel, table=True):
-    """Tabla `regla_condicion`: condiciones requeridas por cada versión de regla."""
-
-    __tablename__ = "regla_condicion"
-
-    regla_id: int = Field(primary_key=True, foreign_key="regla.id", ondelete="CASCADE")
-    condicion_id: int = Field(primary_key=True, foreign_key="condicion.id", sa_type=SmallInteger)
+    id: int = Field(primary_key=True, sa_column_args=[Identity(always=True)])
+    regla_id: int = Field(foreign_key="regla.id", ondelete="CASCADE")
+    tipo: str = Field(sa_type=Text)
+    codigo: str | None = Field(default=None, sa_type=Text)
+    operador: str | None = Field(default=None, sa_type=Text)
+    valor_num: Decimal | None = Field(default=None, sa_type=Numeric)
+    unidad: str | None = Field(default=None, sa_type=Text)
 
 
 class ReglaMensajeTabla(SQLModel, table=True):
@@ -274,3 +272,45 @@ class ConsultaReglaDisparadaTabla(SQLModel, table=True):
     )
     regla_id: int = Field(primary_key=True, foreign_key="regla.id")
     orden: int = Field(sa_type=SmallInteger)
+
+
+class LimiteDosisTabla(SQLModel, table=True):
+    """Tabla `limite_dosis`: tope diario e intervalo mínimo por principio activo y contexto."""
+
+    __tablename__ = "limite_dosis"
+    __table_args__ = (
+        UniqueConstraint(
+            "principio_activo_id",
+            "contexto",
+            name="limite_dosis_principio_activo_id_contexto_key",
+        ),
+    )
+
+    id: int = Field(primary_key=True, sa_type=SmallInteger, sa_column_args=[Identity(always=True)])
+    principio_activo_id: int = Field(foreign_key="principio_activo.id", sa_type=SmallInteger)
+    contexto: str = Field(sa_type=Text)
+    mg_max_automedicacion: Decimal | None = Field(default=None, sa_type=Numeric)
+    mg_max_absoluto: Decimal | None = Field(default=None, sa_type=Numeric)
+    intervalo_minimo_horas: int | None = Field(default=None, sa_type=SmallInteger)
+    fuente: str | None = Field(default=None, sa_type=Text)
+
+
+class LimiteContextoCondicionTabla(SQLModel, table=True):
+    """Tabla `limite_contexto_condicion`: qué condición activa cada contexto de límite."""
+
+    __tablename__ = "limite_contexto_condicion"
+
+    contexto: str = Field(primary_key=True, sa_type=Text)
+    condicion_id: int = Field(primary_key=True, foreign_key="condicion.id", sa_type=SmallInteger)
+
+
+class IndicacionTabla(SQLModel, table=True):
+    """Tabla `indicacion`: síntomas para los que está indicado cada producto."""
+
+    __tablename__ = "indicacion"
+
+    medicamento_id: int = Field(
+        primary_key=True, foreign_key="medicamento.id", sa_type=SmallInteger
+    )
+    sintoma_id: int = Field(primary_key=True, foreign_key="sintoma.id", sa_type=SmallInteger)
+    fuente: str | None = Field(default=None, sa_type=Text)

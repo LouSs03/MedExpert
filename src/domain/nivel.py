@@ -1,4 +1,4 @@
-"""Niveles de orientación y estados de una regla."""
+"""Niveles de orientación."""
 
 from enum import Enum
 
@@ -27,11 +27,3 @@ _ETIQUETA = {
     Nivel.ADVERTIR: "Advertir",
     Nivel.DERIVAR: "Derivar al médico",
 }
-
-
-class EstadoRegla(Enum):
-    """Estado de validación de una versión de regla por el médico especialista."""
-
-    PENDIENTE = "pendiente"
-    APROBADA = "aprobada"
-    RECHAZADA = "rechazada"

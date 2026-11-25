@@ -7,9 +7,6 @@ from sqlalchemy import text
 from sqlmodel import Session
 
 from domain.catalogo import Catalogo, DatosConsulta, Termino, TomaMedicamento
-from domain.consulta import Consulta
-from domain.nivel import Nivel
-from domain.vocabulario import HechosConsulta, Medicamento, Sintoma
 from infrastructure.db.postgres_catalogo_repository import PostgresCatalogoRepository
 from infrastructure.db.postgres_consulta_repository import PostgresConsultaRepository
 
@@ -129,33 +126,3 @@ def test_registro_atomico_si_falla_una_tabla_hija(sesion_rollback: Session) -> N
 
     assert "IntegrityError" in type(error.value).__name__
     assert _contar_consultas(sesion_rollback) == antes
-
-
-def test_guardar_del_motor_anterior_escribe_en_el_esquema_v2(sesion_rollback: Session) -> None:
-    catalogo = _catalogo(sesion_rollback)
-    ibuprofeno = catalogo.medicamento("IBUPROFENO")
-    fiebre = catalogo.sintoma("FIEBRE")
-    assert ibuprofeno is not None and fiebre is not None
-    consulta = Consulta(
-        hechos=HechosConsulta(
-            Medicamento(ibuprofeno.id, ibuprofeno.codigo, ibuprofeno.nombre),
-            frozenset({Sintoma(fiebre.id, fiebre.codigo, fiebre.nombre)}),
-            frozenset(),
-        ),
-        nivel=Nivel.DERIVAR,
-        sin_regla=True,
-        reglas_disparadas=(),
-    )
-
-    consulta_id = PostgresConsultaRepository(sesion_rollback).guardar(consulta)
-
-    assert _filas(
-        sesion_rollback,
-        "select dias_tratamiento, nivel_resultado, sin_regla from consulta where id = :id",
-        consulta_id,
-    ) == [(None, "DERIVAR", True)]
-    assert _filas(
-        sesion_rollback,
-        "select medicamento_id, presentacion_id from consulta_medicamento where consulta_id = :id",
-        consulta_id,
-    ) == [(ibuprofeno.id, None)]

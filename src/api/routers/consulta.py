@@ -1,35 +1,25 @@
-"""Rutas de la consulta: portada, formulario de cuatro pasos y API JSON (contracts/http.md)."""
+"""Rutas de la consulta: portada y formulario de cuatro pasos."""
 
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Request
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, Response
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 
+from api.aviso import AVISO
 from api.dependencias import (
-    get_base,
     get_catalogo,
     get_catalogo_cargado,
-    get_evaluar_consulta,
     get_plantillas,
     get_registrar_consulta,
-)
-from api.esquemas import (
-    AVISO,
-    ConsultaEntradaDTO,
-    ErrorValidacionDTO,
-    ResultadoDTO,
-    a_resultado_dto,
 )
 from api.formulario import PASO_RESUMEN, TOTAL_PASOS, Estado
 from api.validacion import Errores, datos_consulta, primer_paso_incompleto
 from api.vista_pasos import contexto_formulario
 from application.casos_uso.cargar_catalogo import CatalogoCargado
-from application.casos_uso.evaluar_consulta import EvaluarConsulta
 from application.casos_uso.registrar_consulta import RegistrarConsulta
 from domain.catalogo import Catalogo
-from domain.errores import VocabularioInvalido
 
 router = APIRouter()
 
@@ -37,7 +27,6 @@ CABECERA_PERSISTIDA = "X-Consulta-Persistida"
 
 Plantillas = Annotated[Jinja2Templates, Depends(get_plantillas)]
 CatalogoDep = Annotated[Catalogo, Depends(get_catalogo)]
-CasoDeUso = Annotated[EvaluarConsulta, Depends(get_evaluar_consulta)]
 Registrar = Annotated[RegistrarConsulta, Depends(get_registrar_consulta)]
 
 
@@ -138,25 +127,3 @@ async def enviar_consulta(
     )
     _marcar_persistencia(respuesta, resultado.registrada)
     return respuesta
-
-
-@router.post(
-    "/api/v1/consultas",
-    dependencies=[Depends(get_base)],
-    response_model=ResultadoDTO,
-    responses={422: {"model": ErrorValidacionDTO}},
-)
-def consultar_api(
-    entrada: ConsultaEntradaDTO, caso: CasoDeUso, respuesta: Response
-) -> Response | ResultadoDTO:
-    """Evalúa una consulta en JSON con el motor anterior (503 hasta el motor de cinco niveles)."""
-    try:
-        resultado = caso.ejecutar(entrada.medicamento, entrada.sintomas, entrada.condiciones)
-    except VocabularioInvalido as error:
-        cuerpo = ErrorValidacionDTO(
-            detalle=" ".join(error.problemas) or "La consulta contiene valores no reconocidos.",
-            valores_rechazados=list(error.valores_rechazados),
-        )
-        return JSONResponse(status_code=422, content=cuerpo.model_dump())
-    _marcar_persistencia(respuesta, resultado.persistida)
-    return a_resultado_dto(resultado)

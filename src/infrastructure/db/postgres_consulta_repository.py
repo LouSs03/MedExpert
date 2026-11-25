@@ -1,4 +1,4 @@
-"""Adaptadores de registro de consultas sobre PostgreSQL (esquema v2; independiente del proveedor).
+"""Registro de consultas sobre PostgreSQL (esquema v2; independiente del proveedor).
 
 En el esquema v2 la consulta ya no guarda el medicamento: cada medicamento es una fila de
 `consulta_medicamento`.
@@ -12,11 +12,9 @@ from sqlalchemy import insert
 from sqlmodel import Session, col
 
 from domain.catalogo import DatosConsulta
-from domain.consulta import Consulta
 from infrastructure.db.modelos import (
     ConsultaCondicionTabla,
     ConsultaMedicamentoTabla,
-    ConsultaReglaDisparadaTabla,
     ConsultaSintomaTabla,
     ConsultaTabla,
     ConsultaTratamientoTabla,
@@ -70,46 +68,6 @@ class PostgresConsultaRepository:
             self._insertar(
                 ConsultaTratamientoTabla,
                 [{"consulta_id": consulta_id, "tratamiento_id": t.id} for t in datos.tratamientos],
-            )
-            self._sesion.commit()
-        except Exception:
-            self._sesion.rollback()
-            raise
-        return consulta_id
-
-    def guardar(self, consulta: Consulta) -> UUID:
-        """Registra una evaluación del motor anterior (un medicamento, sin dosis) en el esquema v2.
-
-        Lo usa la API JSON, que queda sin motor hasta el de cinco niveles.
-        """
-        try:
-            consulta_id = self._nueva_consulta(
-                nivel_resultado=consulta.nivel.value, sin_regla=consulta.sin_regla
-            )
-            self._insertar(
-                ConsultaMedicamentoTabla,
-                [{"consulta_id": consulta_id, "medicamento_id": consulta.hechos.medicamento.id}],
-            )
-            self._insertar(
-                ConsultaSintomaTabla,
-                [
-                    {"consulta_id": consulta_id, "sintoma_id": s.id}
-                    for s in consulta.hechos.sintomas
-                ],
-            )
-            self._insertar(
-                ConsultaCondicionTabla,
-                [
-                    {"consulta_id": consulta_id, "condicion_id": c.id}
-                    for c in consulta.hechos.condiciones
-                ],
-            )
-            self._insertar(
-                ConsultaReglaDisparadaTabla,
-                [
-                    {"consulta_id": consulta_id, "regla_id": d.regla.id, "orden": d.orden}
-                    for d in consulta.reglas_disparadas
-                ],
             )
             self._sesion.commit()
         except Exception:

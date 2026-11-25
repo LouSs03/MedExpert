@@ -15,11 +15,8 @@ from application.casos_uso.cargar_catalogo import (
     CatalogoCargado,
     CatalogoNoDisponible,
 )
-from application.casos_uso.evaluar_consulta import EvaluarConsulta
 from application.casos_uso.registrar_consulta import RegistrarConsulta
-from domain.base_conocimiento import BaseConocimiento
 from domain.catalogo import Catalogo
-from domain.vocabulario import Vocabulario
 from infrastructure.db.engine import Sesion, get_session
 from infrastructure.db.postgres_catalogo_repository import PostgresCatalogoRepository
 from infrastructure.db.postgres_consulta_repository import PostgresConsultaRepository
@@ -28,7 +25,7 @@ logger = logging.getLogger(__name__)
 
 
 class ServicioNoDisponible(Exception):
-    """El catálogo o la base de conocimiento no están cargados: no se atiende (FR-018)."""
+    """El catálogo no está cargado: no se atiende (FR-018)."""
 
 
 def cargar_catalogo(app: FastAPI) -> CatalogoCargado | None:
@@ -69,26 +66,6 @@ def get_catalogo(cargado: Annotated[CatalogoCargado, Depends(get_catalogo_cargad
     return cargado.catalogo
 
 
-def get_base_opcional(request: Request) -> BaseConocimiento | None:
-    """Devuelve la base de reglas del motor anterior, o None (no se carga con el esquema v2)."""
-    base: BaseConocimiento | None = getattr(request.app.state, "base", None)
-    return base
-
-
-def get_base(
-    base: Annotated[BaseConocimiento | None, Depends(get_base_opcional)],
-) -> BaseConocimiento:
-    """Devuelve la base de conocimiento o lanza ServicioNoDisponible."""
-    if base is None:
-        raise ServicioNoDisponible
-    return base
-
-
-def get_vocabulario(base: Annotated[BaseConocimiento, Depends(get_base)]) -> Vocabulario:
-    """Devuelve el vocabulario cerrado de la base cargada."""
-    return base.vocabulario
-
-
 def get_plantillas(request: Request) -> Jinja2Templates:
     """Devuelve el motor de plantillas configurado en la aplicación."""
     plantillas: Jinja2Templates = request.app.state.plantillas
@@ -105,19 +82,3 @@ def get_registrar_consulta(
 ) -> RegistrarConsulta:
     """Arma el caso de uso que registra la consulta del formulario de cuatro pasos."""
     return RegistrarConsulta(PostgresConsultaRepository(sesion))
-
-
-def get_evaluar_consulta(
-    request: Request,
-    base: Annotated[BaseConocimiento, Depends(get_base)],
-    sesion: Annotated[Sesion, Depends(get_sesion)],
-) -> EvaluarConsulta:
-    """Arma el caso de uso EvaluarConsulta del motor anterior (API JSON)."""
-    estado = request.app.state
-    return EvaluarConsulta(
-        vocabulario=base.vocabulario,
-        motor=estado.motor,
-        estrategia=estado.estrategia,
-        consultas=PostgresConsultaRepository(sesion),
-        salvaguarda=estado.salvaguarda,
-    )

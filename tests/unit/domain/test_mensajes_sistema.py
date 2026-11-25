@@ -1,10 +1,14 @@
+"""Mensajes del sistema (FR-011 y FR-020) con sus textos literales."""
+
+import pytest
+
 from domain.mensajes_sistema import (
     ConfiguracionSalvaguarda,
     TipoMensajeSistema,
+    enumerar,
     mensaje_combinacion_no_cubierta,
     mensaje_sintoma_no_cubierto,
 )
-from fakes.reglas_ejemplo import DOLOR_DENTAL, FIEBRE, IBUPROFENO, PARACETAMOL
 
 
 def test_combinacion_no_cubierta_texto_literal_y_sin_pendiente() -> None:
@@ -20,36 +24,49 @@ def test_combinacion_no_cubierta_texto_literal_y_sin_pendiente() -> None:
 
 
 def test_sintoma_no_cubierto_texto_literal_fr020() -> None:
-    mensaje = mensaje_sintoma_no_cubierto(FIEBRE, IBUPROFENO, ConfiguracionSalvaguarda())
+    mensaje = mensaje_sintoma_no_cubierto(
+        "CALAMBRES", "Calambres", ["Paracetamol"], ConfiguracionSalvaguarda()
+    )
 
     assert mensaje.tipo is TipoMensajeSistema.SINTOMA_NO_CUBIERTO
     assert mensaje.texto == (
-        "«Fiebre» no tiene orientación específica con Ibuprofeno en la base de conocimiento "
+        "«Calambres» no tiene orientación específica con Paracetamol en la base de conocimiento "
         "validada. Consulte a un médico o farmacéutico."
     )
-    assert mensaje.sintoma == FIEBRE
+    assert mensaje.sintoma == "CALAMBRES"
 
 
-def test_sintoma_no_cubierto_usa_los_nombres_visibles() -> None:
-    mensaje = mensaje_sintoma_no_cubierto(DOLOR_DENTAL, PARACETAMOL, ConfiguracionSalvaguarda())
+def test_sintoma_no_cubierto_con_varios_medicamentos() -> None:
+    mensaje = mensaje_sintoma_no_cubierto(
+        "CALAMBRES",
+        "Calambres",
+        ["Paracetamol", "Panadol", "Ibuprofeno"],
+        ConfiguracionSalvaguarda(),
+    )
 
     assert mensaje.texto.startswith(
-        "«Dolor dental» no tiene orientación específica con Paracetamol"
+        "«Calambres» no tiene orientación específica con Paracetamol, Panadol e Ibuprofeno en "
     )
 
 
-def test_pendiente_por_defecto_es_true() -> None:
-    assert ConfiguracionSalvaguarda().pendiente_aprobacion is True
-
-
-def test_pendiente_sigue_la_configuracion() -> None:
-    pendiente = mensaje_sintoma_no_cubierto(
-        FIEBRE, IBUPROFENO, ConfiguracionSalvaguarda(pendiente_aprobacion=True)
-    )
-    aprobado = mensaje_sintoma_no_cubierto(
-        FIEBRE, IBUPROFENO, ConfiguracionSalvaguarda(pendiente_aprobacion=False)
+@pytest.mark.parametrize("pendiente", [True, False])
+def test_salvaguarda_pendiente_de_aprobacion_configurable(pendiente: bool) -> None:
+    mensaje = mensaje_sintoma_no_cubierto(
+        "DIARREA", "Diarrea", ["Cetirizina"], ConfiguracionSalvaguarda(pendiente)
     )
 
-    assert pendiente.pendiente_aprobacion is True
-    assert aprobado.pendiente_aprobacion is False
-    assert pendiente.texto == aprobado.texto
+    assert mensaje.pendiente_aprobacion is pendiente
+
+
+@pytest.mark.parametrize(
+    "nombres, esperado",
+    [
+        ([], ""),
+        (["Paracetamol"], "Paracetamol"),
+        (["Paracetamol", "Panadol"], "Paracetamol y Panadol"),
+        (["Paracetamol", "Ibuprofeno"], "Paracetamol e Ibuprofeno"),
+        (["Paracetamol", "Panadol", "Cetirizina"], "Paracetamol, Panadol y Cetirizina"),
+    ],
+)
+def test_enumerar_en_espanol(nombres: list[str], esperado: str) -> None:
+    assert enumerar(nombres) == esperado

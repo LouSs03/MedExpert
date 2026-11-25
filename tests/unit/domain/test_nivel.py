@@ -1,4 +1,4 @@
-from domain.nivel import EstadoRegla, Nivel
+from domain.nivel import Nivel
 
 
 def test_severidad_ordena_orientar_advertir_derivar() -> None:
@@ -16,8 +16,3 @@ def test_etiquetas_visibles() -> None:
     assert Nivel.ORIENTAR.etiqueta == "Orientar"
     assert Nivel.ADVERTIR.etiqueta == "Advertir"
     assert Nivel.DERIVAR.etiqueta == "Derivar al médico"
-
-
-def test_estados_de_regla() -> None:
-    assert {e.name for e in EstadoRegla} == {"PENDIENTE", "APROBADA", "RECHAZADA"}
-    assert EstadoRegla("aprobada") is EstadoRegla.APROBADA
