@@ -238,7 +238,7 @@ def _resolucion(hechos: dict[str, list[Mapping[str, Any]]], datos: DatosConsulta
         sin_regla=sin_regla,
         reglas_en_orden=tuple(int(h["regla-id"]) for h in orden),
         subidas=tuple(subidas),
-        sintomas_no_cubiertos=() if sin_regla else sintomas,
+        sintomas_no_cubiertos=sintomas,
     )
 
 

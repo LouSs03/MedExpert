@@ -256,11 +256,12 @@ def test_basta_que_un_medicamento_cubra_el_sintoma() -> None:
     assert resolucion.nivel is Nivel.ORIENTAR
 
 
-def test_sin_ninguna_regla_la_salvaguarda_no_se_mezcla() -> None:
+def test_sin_ninguna_regla_los_sintomas_no_cubiertos_se_nombran_igual() -> None:
     resolucion = evaluar(PARACETAMOL_CABEZA_CALAMBRES).resolucion
 
     assert (resolucion.nivel, resolucion.sin_regla) == (Nivel.DERIVAR, True)
-    assert resolucion.sintomas_no_cubiertos == ()
+    assert resolucion.sintomas_no_cubiertos == ("CALAMBRES",)
+    assert resolucion.subidas == ()
 
 
 def test_solo_con_reglas_del_nivel_4_la_subida_tambien_nombra_la_salvaguarda() -> None:

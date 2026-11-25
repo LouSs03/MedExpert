@@ -182,7 +182,8 @@ class Resolucion:
     subidas: tuple[Subida, ...] = ()
     sintomas_no_cubiertos: tuple[str, ...] = ()
     """Salvaguarda de cobertura (FR-020): síntomas marcados que no están indicados para ninguno
-    de los medicamentos declarados, en el orden en que se marcaron. Vacío si no hubo regla."""
+    de los medicamentos declarados, en el orden en que se marcaron. También sin regla: el nivel
+    ya es DERIVAR, pero los síntomas se nombran igual."""
 
 
 SIN_EVALUAR = Resolucion(Nivel.DERIVAR, True, ())

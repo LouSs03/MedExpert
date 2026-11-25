@@ -309,11 +309,11 @@ def oraculo(ref: Referencia, caso: dict[str, Any]) -> Esperado:
 
     # Nivel 4 (salvaguarda) y nivel 5.
     por_codigo = {r["codigo"]: r for r in ref.reglas}
-    if not disparadas:
-        return Esperado("DERIVAR", True, {}, [], frozenset(), dosis, umbral)
     no_cubiertos = frozenset(
         s for s in sintomas if not any((m, s) in ref.indicaciones for m in producto)
     )
+    if not disparadas:  # sin regla: DERIVAR, y los síntomas sin orientación se nombran igual
+        return Esperado("DERIVAR", True, {}, [], no_cubiertos, dosis, umbral)
     severidad = max(SEVERIDAD[por_codigo[c]["nivel_resultado"]] for c in disparadas)
     if no_cubiertos:
         severidad = max(severidad, SEVERIDAD["ADVERTIR"])

@@ -65,16 +65,17 @@ class AtenderConsulta:
     def _mensajes_sistema(
         self, datos: DatosConsulta, evaluacion: EvaluacionMotor
     ) -> tuple[MensajeSistema, ...]:
-        """FR-011 si ninguna regla se aplicó; si no, FR-020 por cada síntoma no cubierto.
+        """FR-011 si ninguna regla se aplicó, y FR-020 por cada síntoma no cubierto.
 
-        Nunca se mezclan los dos tipos: sin regla, el mensaje de combinación ya remite al médico.
+        Sin regla salen los dos, en este orden: primero el de combinación no cubierta, para que
+        quede claro que no se evaluó nada; después la salvaguarda, que dice qué síntomas quedan
+        fuera de la base.
         """
         resolucion = evaluacion.resolucion
-        if resolucion.sin_regla:
-            return (mensaje_combinacion_no_cubierta(),)
         nombres = {s.codigo: s.nombre for s in datos.sintomas}
         medicamentos = [t.medicamento.nombre for t in datos.medicamentos]
-        return tuple(
+        combinacion = (mensaje_combinacion_no_cubierta(),) if resolucion.sin_regla else ()
+        return combinacion + tuple(
             mensaje_sintoma_no_cubierto(codigo, nombres[codigo], medicamentos, self._salvaguarda)
             for codigo in resolucion.sintomas_no_cubiertos
         )

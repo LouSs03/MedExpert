@@ -225,3 +225,33 @@ def test_salvaguarda_por_sintoma_con_las_reglas_reales(
         "validada. Consulte a un médico o farmacéutico."
     ]
     assert resultado.mensajes_sistema[0].pendiente_aprobacion is True
+
+
+def test_sin_reglas_salen_la_combinacion_y_despues_la_salvaguarda(
+    conocimiento: ConocimientoMotor, catalogo: Catalogo
+) -> None:
+    """Paracetamol con dolor de cabeza y calambres, 1 día, sin condiciones: ninguna regla se
+    dispara. Primero el mensaje de combinación no cubierta (no se evaluó nada); después la
+    salvaguarda, que nombra el síntoma que queda fuera de la base."""
+    caso = {
+        "medicamentos": [["PARACETAMOL", 500, 1, 8]],
+        "dias": 1,
+        "condiciones": [],
+        "sintomas": ["DOLOR_CABEZA", "CALAMBRES"],
+        "tratamientos": [],
+    }
+    motor = MotorClips(FabricaEntornoMotor(conocimiento))
+
+    resultado = AtenderConsulta(motor, RegistroConsultaEnMemoria()).ejecutar(
+        datos_de(caso, catalogo)
+    )
+
+    resolucion = resultado.evaluacion.resolucion
+    assert (resolucion.nivel, resolucion.sin_regla) == (Nivel.DERIVAR, True)
+    assert resultado.evaluacion.hallazgos == ()
+    assert [m.texto for m in resultado.mensajes_sistema] == [
+        TEXTO_COMBINACION_NO_CUBIERTA,
+        "«Calambres» no tiene orientación específica con Paracetamol en la base de conocimiento "
+        "validada. Consulte a un médico o farmacéutico.",
+    ]
+    assert [m.pendiente_aprobacion for m in resultado.mensajes_sistema] == [False, True]

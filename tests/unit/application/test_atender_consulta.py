@@ -89,3 +89,24 @@ def test_un_mensaje_fr020_por_sintoma_no_cubierto(pendiente: bool) -> None:
         )
         for codigo, nombre in (("CALAMBRES", "Calambres"), ("DIARREA", "Diarrea"))
     ]
+
+
+def test_sin_reglas_primero_la_combinacion_y_despues_la_salvaguarda() -> None:
+    sin_reglas = EvaluacionMotor(
+        abstraccion=ABSTRACCION,
+        resolucion=Resolucion(Nivel.DERIVAR, True, (), sintomas_no_cubiertos=("CALAMBRES",)),
+    )
+    datos = consulta(("PARACETAMOL", 1, 24), sintomas=("DOLOR_CABEZA", "CALAMBRES"))
+
+    resultado = AtenderConsulta(MotorEnMemoria(sin_reglas), RegistroConsultaEnMemoria()).ejecutar(
+        datos
+    )
+
+    assert [m.tipo.value for m in resultado.mensajes_sistema] == [
+        "COMBINACION_NO_CUBIERTA",
+        "SINTOMA_NO_CUBIERTO",
+    ]
+    assert resultado.mensajes_sistema[0].texto == TEXTO_COMBINACION_NO_CUBIERTA
+    assert resultado.mensajes_sistema[1].texto.startswith(
+        "«Calambres» no tiene orientación específica con Paracetamol"
+    )

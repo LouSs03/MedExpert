@@ -372,3 +372,19 @@ def test_sin_sintomas_no_cubiertos_no_hay_salvaguarda() -> None:
     html = _enviar(_cliente(), CONSULTA).text
 
     assert re.search(r'<section id="resultado"[^>]*data-salvaguarda="false"', html)
+
+
+def test_sin_reglas_la_pagina_muestra_los_dos_mensajes_en_orden() -> None:
+    sin_reglas = replace(CONOCIMIENTO, reglas=())
+
+    html = _enviar(_cliente(conocimiento=sin_reglas), [*CONSULTA, ("sintomas", "DIARREA")]).text
+
+    assert re.search(
+        r'<section id="resultado"[^>]*data-sin-regla="true"[^>]*data-salvaguarda="true"', html
+    )
+    aside = re.search(r'<aside id="mensajes-sistema".*?</aside>', html, re.S)
+    assert aside
+    assert re.findall(r'data-tipo="(\w+)"', aside.group(0)) == [
+        "COMBINACION_NO_CUBIERTA",
+        "SINTOMA_NO_CUBIERTO",
+    ]
