@@ -40,6 +40,17 @@ SUJETO = {
     "MEDICAMENTO", "PRINCIPIO_ACTIVO", "FAMILIA", "PRESENTACION_MG", "FRECUENCIA",
     "SIN_INDICACION", "DOSIS_DIARIA",
 }  # fmt: skip
+GENERALES = {
+    "CONDICION",
+    "TRATAMIENTO",
+    "SINTOMA",
+    "DIAS",
+    "CONTEO_PRINCIPIO_ACTIVO",
+    "CONTEO_FAMILIA",
+}
+CONOCIDOS = SUJETO | GENERALES
+"""Tipos de premisa con semántica escrita en el oráculo. Uno nuevo debe definirse aquí antes de
+que la prueba lo acepte: el oráculo nunca evalúa a ciegas una premisa que no conoce."""
 
 
 # ── Datos de referencia leídos con SQL directo (independientes de los repositorios) ──────────
@@ -295,6 +306,12 @@ def oraculo(ref: Referencia, caso: dict[str, Any]) -> Esperado:
         por_tipo: dict[str, list[dict[str, Any]]] = {}
         for p in regla["premisas"]:
             por_tipo.setdefault(p["tipo"], []).append(p)
+        desconocidos = set(por_tipo) - CONOCIDOS
+        if desconocidos:
+            raise ValueError(
+                f"El oráculo no tiene semántica para {sorted(desconocidos)} (regla "
+                f"{regla['codigo']}): hay que escribirla antes de comparar con el motor."
+            )
         if not all(cumple_general(t, ps) for t, ps in por_tipo.items() if t not in SUJETO):
             continue
         de_producto = {t: ps for t, ps in por_tipo.items() if t in SUJETO}
@@ -361,8 +378,10 @@ def _datos(caso: dict[str, Any], catalogo: Catalogo, ref: Referencia) -> DatosCo
     )
 
 
-def test_todos_los_pares_coinciden_con_el_oraculo(engine_pruebas: Engine) -> None:
-    ref = _leer(engine_pruebas)
+def preparar_pares(
+    ref: Referencia,
+) -> tuple[list[Factor], Callable[[dict[str, Any]], bool], list[dict[str, Any]]]:
+    """Factores, restricción de validez y casos por pares (deterministas)."""
     presentaciones = tuple(ref.presentaciones)
     factores: list[Factor] = [
         ("m1", presentaciones),
@@ -384,7 +403,31 @@ def test_todos_los_pares_coinciden_con_el_oraculo(engine_pruebas: Engine) -> Non
             and ref.presentaciones[m1][0] == ref.presentaciones[m2][0]
         )
 
-    casos = generar_pares(factores, valido)
+    return factores, valido, generar_pares(factores, valido)
+
+
+def discrepancias_con_el_oraculo(
+    motor: MotorClips,
+    casos: list[dict[str, Any]],
+    esperados: list[Esperado],
+    catalogo: Catalogo,
+    ref: Referencia,
+    ids: dict[int, str],
+) -> list[tuple[int, dict[str, Any], Esperado, Esperado]]:
+    """(número, caso, esperado, observado) de cada caso en que el motor no coincide."""
+    discrepancias = []
+    for numero, (caso, esperado) in enumerate(zip(casos, esperados, strict=True), 1):
+        observado = _observado(motor.evaluar(_datos(caso, catalogo, ref)), ids)
+        if observado != esperado:
+            discrepancias.append((numero, caso, esperado, observado))
+    return discrepancias
+
+
+def test_todos_los_pares_coinciden_con_el_oraculo(
+    engine_pruebas: Engine, informe: Callable[[str], None]
+) -> None:
+    ref = _leer(engine_pruebas)
+    factores, valido, casos = preparar_pares(ref)
     total, cubiertos = pares_cubiertos(casos, factores, valido)
     assert cubiertos == total, "el generador debe cubrir todos los pares válidos"
 
@@ -400,12 +443,16 @@ def test_todos_los_pares_coinciden_con_el_oraculo(engine_pruebas: Engine) -> Non
     ejercitadas = {codigo for e in esperados for codigo in e.reglas}
     assert {r["codigo"] for r in ref.reglas} - ejercitadas == {"N3-05"}
 
-    discrepancias = []
-    for numero, (caso, esperado) in enumerate(zip(casos, esperados, strict=True), 1):
-        observado = _observado(motor.evaluar(_datos(caso, catalogo, ref)), ids)
-        if observado != esperado:
-            discrepancias.append((numero, caso, esperado, observado))
+    discrepancias = discrepancias_con_el_oraculo(motor, casos, esperados, catalogo, ref, ids)
 
-    print(f"\nPor pares: {len(casos)} casos cubren {cubiertos} de {total} pares válidos.")
-    print(f"Discrepancias con el oráculo: {len(discrepancias)}")
+    niveles = {n: sum(1 for e in esperados if e.nivel == n) for n in SEVERIDAD}
+    informe(f"Por pares: {len(casos)} casos cubren {cubiertos} de {total} pares válidos.")
+    informe(
+        "  Niveles: "
+        + ", ".join(f"{n} {c}" for n, c in sorted(niveles.items(), key=lambda x: -x[1]))
+        + f"; sin regla {sum(e.sin_regla for e in esperados)}"
+        + f"; con salvaguarda {sum(1 for e in esperados if e.sintomas_no_cubiertos)}"
+    )
+    informe(f"  Reglas ejercitadas: {len(ejercitadas)} de {len(ref.reglas)}")
+    informe(f"  Discrepancias con el oráculo: {len(discrepancias)}")
     assert discrepancias == [], discrepancias[:3]

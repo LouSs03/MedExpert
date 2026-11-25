@@ -66,23 +66,40 @@ Caso concreto: paracetamol 500 mg cada 8 horas para el dolor de cabeza, 1 día, 
 tratamientos. La dosis está dentro del umbral, la frecuencia respeta el intervalo y el síntoma
 está indicado; aun así el resultado es *Derivar al médico*, sin regla.
 
-**Evidencia (24/11/2026, base de pruebas).** Se recorrieron todos los usos correctos posibles
-con un solo medicamento:
+**Evidencia.** La prueba `tests/integration/test_usos_correctos.py` recorre todos los usos
+correctos posibles con un solo medicamento. El uso correcto se define con los datos de la base,
+no con el motor:
 
-- cada presentación, salvo la de 800 mg de ibuprofeno, que dispara N2-23;
+- cada presentación que no requiere receta;
 - cada frecuencia que respeta el intervalo mínimo;
 - cada síntoma para el que el producto está indicado;
 - de 1 a 3 días;
 - sin condiciones ni tratamientos;
-- con la dosis diaria dentro del umbral.
+- con la dosis diaria dentro del límite GENERAL.
+
+Reporta cuántos terminan en *Derivar* sin regla y el desglose por producto. Se repite con:
+
+```bash
+pytest tests/integration/test_usos_correctos.py
+```
+
+#### Estado «antes»: 33 reglas, sin reglas de orientación base
+
+Medición del 24/11/2026 en la base de pruebas, con las 33 reglas aprobadas hasta entonces
+(N2-01 a N4-04). Es la referencia para medir el efecto de agregar reglas de orientación.
 
 | Producto | Usos correctos | Resultado |
 |---|---|---|
-| Paracetamol | 84 | 84 *Derivar al médico* sin regla |
+| Paracetamol | 120 | 120 *Derivar al médico* sin regla |
 | Panadol | 84 | 84 *Derivar al médico* sin regla |
 | Ibuprofeno | 60 | 60 *Derivar al médico* sin regla |
 | Cetirizina | 6 | 6 *Orientar* (N2-16) |
-| **Total** | **234** | **228 sin regla (97 %)**, 6 *Orientar* |
+| **Total** | **270** | **264 sin regla (98 %)**, 6 *Orientar* |
+
+> Corrección: una primera medición, hecha con un script suelto, contó 228 de 234. Ese script
+> excluía las presentaciones de 800 mg o más para dejar fuera el ibuprofeno de 800 mg, y con eso
+> dejaba fuera también el paracetamol de 1000 mg, que no requiere receta. La prueba versionada
+> filtra por `requiere_receta` y da 264 de 270. La conclusión no cambia.
 
 **La distribución de la prueba por pares no muestra este hueco.** En ella salen 66 *Derivar* de
 80 casos, pero ninguno es «sin regla»: cada caso dispara entre 1 y 20 reglas. Esos *Derivar* se
@@ -95,7 +112,8 @@ la evidencia del hueco es el recorrido de usos correctos.
 correcto de cada producto. Su texto, sus premisas y su aprobación corresponden al **médico
 especialista** (Principios I y II): el sistema no escribe texto clínico ni inventa una
 orientación. Cuando se aprueben, entran como reglas nuevas de la base, sin cambiar el código.
-Habrá que agregar su caso a la biblioteca de aceptación y repetir este recorrido.
+Habrá que agregar su caso a la biblioteca de aceptación y repetir este recorrido para compararlo
+con el estado «antes».
 
 ### De cobertura de reglas: N3-05
 
@@ -117,12 +135,24 @@ anticipa un catálogo con más AINE.
   tratamiento y síntoma. Se comparan con un oráculo escrito desde esta semántica, sin usar el
   código del motor. La prueba exige además que aparezcan los tres niveles y que se ejerciten
   todas las reglas alcanzables (32 de 33; falta N3-05).
+- **Sensibilidad** (`tests/integration/test_sensibilidad.py`, lenta). Rompe el motor a propósito
+  de cuatro maneras y exige que la prueba por pares detecte cada una.
+- **Usos correctos** (`tests/integration/test_usos_correctos.py`, lenta, de medición). Mide el
+  hueco de las reglas de orientación; reporta, no exige un número.
 - **Niveles 1 y 5 y traducción** (`tests/unit/inference/`). Se prueban con CLIPS real y reglas de
   prueba, incluida la comprobación de que el `exists` dispara la regla una sola vez.
 
+Las tres pruebas de evidencia imprimen sus cifras en un resumen «Evidencia de validación» al
+final de la corrida (sin necesidad de `-s`):
+
+```bash
+pytest -m lento
+```
+
 ## Evidencia de validación del motor
 
-Resultados del 24/11/2026 contra la base de pruebas, con las 33 reglas aprobadas vigentes.
+Resultados del 24/11/2026 contra la base de pruebas, con las 33 reglas aprobadas vigentes. Se
+repiten con `pytest -m lento`.
 
 ### Prueba por pares
 
@@ -163,6 +193,7 @@ quitar la salvaguarda se nota en los 34 casos donde estaba activa. La prueba por
 entre un motor correcto y uno con errores en cada nivel: reglas de la base, cálculo del nivel 1 y
 reglas del sistema.
 
-Los mutantes se aplicaron sobre una copia en memoria de los constructos CLIPS, sin cambiar el
-código del repositorio. No forman parte de la suite; para repetirlos basta con aplicar las mismas
-modificaciones y volver a correr `tests/integration/test_pares.py`.
+Los mutantes están en `tests/integration/test_sensibilidad.py`. Se aplican con `monkeypatch`
+sobre los constructos CLIPS en memoria, sin cambiar el código del repositorio, y cada uno
+comprueba que su modificación se aplicó de verdad. Así, si el motor cambia, la prueba no pasa en
+silencio con un mutante que ya no muta nada.

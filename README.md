@@ -197,7 +197,7 @@ Nunca leen ni escriben en la base real (FR-021).
 | Integración | `pytest -m "integration and not lento"` | Repositorios contra PostgreSQL real, registro atómico, versiones de regla, ausencia de datos personales y RLS |
 | Aceptación | `pytest -m aceptacion` | Biblioteca de las **33 reglas** (un caso mínimo por regla, con su nivel y su texto literal), combinaciones no cubiertas, composición y salvaguarda. Es la suite de regresión |
 | e2e | `pytest -m e2e` | Navegador real (Playwright): recorrido completo con registro en la base, «Editar» desde el resumen, validación, sin JavaScript, celular a 360 px y tiempo de respuesta menor de 2 s |
-| Lentas | `pytest -m lento` | **Por pares**: 80 consultas que cubren los 3485 pares de valores de 30 factores, comparadas con un oráculo escrito desde la semántica de los cinco niveles (resultados y análisis de sensibilidad en [docs/motor-cinco-niveles.md](docs/motor-cinco-niveles.md#evidencia-de-validación-del-motor)). Y 20 consultas simultáneas |
+| Lentas | `pytest -m lento` | **Por pares**: 80 consultas que cubren los 3485 pares de valores de 30 factores, comparadas con un oráculo escrito desde la semántica de los cinco niveles; análisis de sensibilidad con cuatro motores rotos a propósito; recorrido de los usos correctos, que mide el hueco de reglas de orientación; y 20 consultas simultáneas. Las cifras se imprimen en un resumen «Evidencia de validación» ([docs/motor-cinco-niveles.md](docs/motor-cinco-niveles.md#evidencia-de-validación-del-motor)) |
 | Todo, rápido | `pytest -m "not lento"` | Todo menos las lentas |
 | Todo, con cobertura | `pytest --cov=domain --cov=application --cov-report=term-missing --cov-fail-under=80` | Suite completa; exige al menos 80 % de cobertura en `domain` y `application` |
 
@@ -237,7 +237,7 @@ Conviene tenerlas presentes al evaluar o presentar el sistema:
 - **La base no tiene reglas de orientación para un uso correcto.** Las 33 reglas son
   advertencias, contraindicaciones y límites. Por eso un uso correcto termina en *Derivar al
   médico* sin regla. Ejemplo: paracetamol 500 mg cada 8 horas para el dolor de cabeza, 1 día,
-  sin condiciones. Pasa en 228 de los 234 usos correctos posibles con un solo medicamento; solo
+  sin condiciones. Pasa en 264 de los 270 usos correctos posibles con un solo medicamento; solo
   la cetirizina recibe *Orientar*, por N2-16. Las reglas que faltan las debe redactar y aprobar el
   médico especialista. Evidencia y detalle en
   [docs/motor-cinco-niveles.md](docs/motor-cinco-niveles.md#huecos-conocidos).

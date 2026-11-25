@@ -5,7 +5,7 @@ distinta de `DATABASE_URL`. Ningún mensaje de este módulo muestra las URL.
 """
 
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import pytest
 from dotenv import load_dotenv
@@ -110,3 +110,25 @@ def sesion_rollback(engine_pruebas: Engine) -> Iterator[Session]:
         sesion.close()
         transaccion.rollback()
         conexion.close()
+
+
+# ── Evidencia de validación ────────────────────────────────────────────────────
+# Las pruebas de evidencia (por pares, sensibilidad, usos correctos) registran sus cifras con la
+# fixture `informe`; se imprimen al final de la corrida, siempre (sin necesidad de -s), para
+# poder comparar la misma prueba antes y después de un cambio.
+
+_INFORME: list[str] = []
+
+
+@pytest.fixture
+def informe() -> Callable[[str], None]:
+    """Agrega una línea al resumen «Evidencia de validación» del final de la corrida."""
+    return _INFORME.append
+
+
+def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:
+    """Imprime las cifras registradas por las pruebas de evidencia."""
+    if _INFORME:
+        terminalreporter.section("Evidencia de validación")
+        for linea in _INFORME:
+            terminalreporter.write_line(linea)
