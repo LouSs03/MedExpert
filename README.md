@@ -58,7 +58,7 @@ El detalle está en [docs/motor-cinco-niveles.md](docs/motor-cinco-niveles.md).
    - El nivel final es el **más restrictivo** (*Derivar* > *Advertir* > *Orientar*).
    - Los mensajes se ordenan por severidad, luego por especificidad y luego por código.
    - **Si no se dispara ninguna regla**, el resultado es *Derivar al médico* con el mensaje de
-     combinación no cubierta.
+     combinación no cubierta y, después, el de la salvaguarda con los síntomas sin orientación.
 4. **Registro.** Cada consulta se registra sin datos personales, con lo declarado, el nivel y las
    reglas disparadas en orden. Si el registro falla por un error técnico, el resultado se muestra
    igual; solo cambia una marca interna (`X-Consulta-Persistida`).
@@ -197,7 +197,7 @@ Nunca leen ni escriben en la base real (FR-021).
 | Integración | `pytest -m "integration and not lento"` | Repositorios contra PostgreSQL real, registro atómico, versiones de regla, ausencia de datos personales y RLS |
 | Aceptación | `pytest -m aceptacion` | Biblioteca de las **33 reglas** (un caso mínimo por regla, con su nivel y su texto literal), combinaciones no cubiertas, composición y salvaguarda. Es la suite de regresión |
 | e2e | `pytest -m e2e` | Navegador real (Playwright): recorrido completo con registro en la base, «Editar» desde el resumen, validación, sin JavaScript, celular a 360 px y tiempo de respuesta menor de 2 s |
-| Lentas | `pytest -m lento` | **Por pares**: 80 consultas que cubren los 3485 pares de valores de 30 factores, comparadas con un oráculo escrito desde la semántica de los cinco niveles. Y 20 consultas simultáneas |
+| Lentas | `pytest -m lento` | **Por pares**: 80 consultas que cubren los 3485 pares de valores de 30 factores, comparadas con un oráculo escrito desde la semántica de los cinco niveles (resultados y análisis de sensibilidad en [docs/motor-cinco-niveles.md](docs/motor-cinco-niveles.md#evidencia-de-validación-del-motor)). Y 20 consultas simultáneas |
 | Todo, rápido | `pytest -m "not lento"` | Todo menos las lentas |
 | Todo, con cobertura | `pytest --cov=domain --cov=application --cov-report=term-missing --cov-fail-under=80` | Suite completa; exige al menos 80 % de cobertura en `domain` y `application` |
 
@@ -234,6 +234,13 @@ Servicio web de Python:
 
 Conviene tenerlas presentes al evaluar o presentar el sistema:
 
+- **La base no tiene reglas de orientación para un uso correcto.** Las 33 reglas son
+  advertencias, contraindicaciones y límites. Por eso un uso correcto termina en *Derivar al
+  médico* sin regla. Ejemplo: paracetamol 500 mg cada 8 horas para el dolor de cabeza, 1 día,
+  sin condiciones. Pasa en 228 de los 234 usos correctos posibles con un solo medicamento; solo
+  la cetirizina recibe *Orientar*, por N2-16. Las reglas que faltan las debe redactar y aprobar el
+  médico especialista. Evidencia y detalle en
+  [docs/motor-cinco-niveles.md](docs/motor-cinco-niveles.md#huecos-conocidos).
 - **Un hueco conocido de cobertura: N3-05** (dos o más AINE). Ibuprofeno es el único AINE del
   catálogo y el formulario no permite repetir un producto, así que hoy no se alcanza. Se vuelve
   alcanzable cuando haya otro producto de la familia `AINE_NO_SELECTIVO` en la base.
