@@ -1,4 +1,4 @@
-"""Rutas de la consulta: portada y formulario de cuatro pasos."""
+"""Rutas de la consulta: portada, formulario de cuatro pasos y resultado del motor."""
 
 from typing import Annotated
 
@@ -9,16 +9,19 @@ from starlette.concurrency import run_in_threadpool
 
 from api.aviso import AVISO
 from api.dependencias import (
+    MotorCargado,
+    get_atender_consulta,
     get_catalogo,
     get_catalogo_cargado,
+    get_motor_cargado,
     get_plantillas,
-    get_registrar_consulta,
 )
 from api.formulario import PASO_RESUMEN, TOTAL_PASOS, Estado
 from api.validacion import Errores, datos_consulta, primer_paso_incompleto
 from api.vista_pasos import contexto_formulario
+from api.vista_resultado import contexto_resultado
+from application.casos_uso.atender_consulta import AtenderConsulta
 from application.casos_uso.cargar_catalogo import CatalogoCargado
-from application.casos_uso.registrar_consulta import RegistrarConsulta
 from domain.catalogo import Catalogo
 
 router = APIRouter()
@@ -27,7 +30,8 @@ CABECERA_PERSISTIDA = "X-Consulta-Persistida"
 
 Plantillas = Annotated[Jinja2Templates, Depends(get_plantillas)]
 CatalogoDep = Annotated[Catalogo, Depends(get_catalogo)]
-Registrar = Annotated[RegistrarConsulta, Depends(get_registrar_consulta)]
+Atender = Annotated[AtenderConsulta, Depends(get_atender_consulta)]
+MotorDep = Annotated[MotorCargado, Depends(get_motor_cargado)]
 
 
 def _marcar_persistencia(respuesta: Response, persistida: bool) -> None:
@@ -109,21 +113,28 @@ def mostrar_paso(
 
 @router.post("/consulta", response_class=HTMLResponse)
 async def enviar_consulta(
-    request: Request, plantillas: Plantillas, catalogo: CatalogoDep, registrar: Registrar
+    request: Request,
+    plantillas: Plantillas,
+    catalogo: CatalogoDep,
+    motor: MotorDep,
+    atender: Atender,
 ) -> HTMLResponse:
-    """Registra la consulta de los cuatro pasos y muestra la página provisional.
+    """Evalúa la consulta de los cuatro pasos con el motor, la registra y muestra el resultado.
 
     Vuelve a validar todo lo recibido: si falta algo, muestra el primer paso incompleto (422) y
-    no registra nada. El motor aún no existe: la consulta se guarda sin nivel.
+    no evalúa ni registra nada.
     """
     estado = Estado.desde(await request.form())
     incompleto = primer_paso_incompleto(PASO_RESUMEN, estado, catalogo)
     if incompleto is not None:
         paso, errores = incompleto
         return _paso(request, plantillas, catalogo, paso, estado, errores)
-    resultado = await run_in_threadpool(registrar.ejecutar, datos_consulta(estado, catalogo))
+    datos = datos_consulta(estado, catalogo)
+    resultado = await run_in_threadpool(atender.ejecutar, datos)
     respuesta = plantillas.TemplateResponse(
-        request, "consulta_enviada.html", {"aviso": AVISO, "persistida": resultado.registrada}
+        request,
+        "resultado.html",
+        {"aviso": AVISO, **contexto_resultado(resultado, datos, motor.conocimiento.nombres())},
     )
     _marcar_persistencia(respuesta, resultado.registrada)
     return respuesta

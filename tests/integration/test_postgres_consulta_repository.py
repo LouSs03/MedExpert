@@ -7,6 +7,8 @@ from sqlalchemy import text
 from sqlmodel import Session
 
 from domain.catalogo import Catalogo, DatosConsulta, Termino, TomaMedicamento
+from domain.evaluacion import Resolucion
+from domain.nivel import Nivel
 from infrastructure.db.postgres_catalogo_repository import PostgresCatalogoRepository
 from infrastructure.db.postgres_consulta_repository import PostgresConsultaRepository
 
@@ -32,6 +34,19 @@ def _termino(opcion: Termino | None) -> Termino:
     return opcion
 
 
+def _ids_de(sesion: Session, *codigos: str) -> tuple[int, ...]:
+    """Ids de reglas reales (versión aprobada vigente), en el orden pedido."""
+    filas = dict(
+        sesion.execute(
+            text("select codigo, max(id) from regla where estado = 'aprobada' group by codigo")
+        ).all()
+    )
+    return tuple(filas[c] for c in codigos)
+
+
+SIN_REGLA = Resolucion(Nivel.DERIVAR, True, ())
+
+
 def _contar_consultas(sesion: Session) -> int:
     total: int = sesion.execute(text("select count(*) from consulta")).scalar_one()
     return total
@@ -54,7 +69,10 @@ def test_registra_la_consulta_y_todas_sus_filas_hijas(sesion_rollback: Session) 
         tratamientos=(_termino(catalogo.tratamiento("LOSARTAN")),),
     )
 
-    consulta_id = PostgresConsultaRepository(sesion_rollback).registrar(datos)
+    orden = _ids_de(sesion_rollback, "N3-02", "N2-13", "N4-01")
+    resolucion = Resolucion(Nivel.DERIVAR, False, orden)
+
+    consulta_id = PostgresConsultaRepository(sesion_rollback).registrar(datos, resolucion)
 
     (cabecera,) = _filas(
         sesion_rollback,
@@ -62,7 +80,7 @@ def test_registra_la_consulta_y_todas_sus_filas_hijas(sesion_rollback: Session) 
         "from consulta where id = :id",
         consulta_id,
     )
-    assert cabecera == (4, None, False, True)
+    assert cabecera == (4, "DERIVAR", False, True)
     medicamentos = _filas(
         sesion_rollback,
         "select medicamento_id, presentacion_id, unidades, frecuencia_horas "
@@ -84,18 +102,26 @@ def test_registra_la_consulta_y_todas_sus_filas_hijas(sesion_rollback: Session) 
             consulta_id,
         )
         assert [f[0] for f in guardados] == sorted(t.id for t in esperados), tabla
+    # Las reglas disparadas, con el orden de presentación que resolvió el nivel 5.
     assert _filas(
         sesion_rollback,
-        "select count(*) from consulta_regla_disparada where consulta_id = :id",
+        "select regla_id, orden from consulta_regla_disparada where consulta_id = :id "
+        "order by orden",
         consulta_id,
-    ) == [(0,)]
+    ) == [(orden[0], 1), (orden[1], 2), (orden[2], 3)]
 
 
 def test_registra_una_consulta_solo_con_medicamento(sesion_rollback: Session) -> None:
     catalogo = _catalogo(sesion_rollback)
     datos = DatosConsulta((_toma(catalogo, "CETIRIZINA", 0, 24),), dias_tratamiento=1)
 
-    consulta_id = PostgresConsultaRepository(sesion_rollback).registrar(datos)
+    consulta_id = PostgresConsultaRepository(sesion_rollback).registrar(datos, SIN_REGLA)
+
+    assert _filas(
+        sesion_rollback,
+        "select nivel_resultado, sin_regla from consulta where id = :id",
+        consulta_id,
+    ) == [("DERIVAR", True)]
 
     for tabla in ("consulta_sintoma", "consulta_condicion", "consulta_tratamiento"):
         assert _filas(
@@ -122,7 +148,7 @@ def test_registro_atomico_si_falla_una_tabla_hija(sesion_rollback: Session) -> N
     antes = _contar_consultas(sesion_rollback)
 
     with pytest.raises(Exception) as error:
-        PostgresConsultaRepository(sesion_rollback).registrar(datos)
+        PostgresConsultaRepository(sesion_rollback).registrar(datos, SIN_REGLA)
 
     assert "IntegrityError" in type(error.value).__name__
     assert _contar_consultas(sesion_rollback) == antes

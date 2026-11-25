@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block titulo %}Resultado: {{ nivel_etiqueta }}{% endblock %}
+{% block estilos %}<link rel="stylesheet" href="{{ url_for('estaticos', path='consulta.css') }}">{% endblock %}
+{% block clase_pagina %}pagina-consulta{% endblock %}
+
+{% macro lista_hallazgos(hallazgos) -%}
+<ul class="hallazgos">
+  {% for h in hallazgos %}
+  <li class="hallazgo hallazgo-{{ h.nivel|lower }}" data-regla="{{ h.codigo }}">
+    <div class="hallazgo-insignias">
+      <span class="insignia-regla">{{ h.codigo }}</span>
+      <span class="insignia-nivel nivel-{{ h.nivel|lower }}">{{ h.nivel_etiqueta }}</span>
+    </div>
+    {% for mensaje in h.mensajes %}<p class="hallazgo-texto">{{ mensaje }}</p>{% endfor %}
+    {% if h.cifras %}
+    <dl class="hallazgo-cifras">
+      {% for etiqueta, valor in h.cifras %}<div><dt>{{ etiqueta }}</dt><dd>{{ valor }}</dd></div>{% endfor %}
+    </dl>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{%- endmacro %}
+
+{% block pagina %}
+{% include "_cabecera_consulta.html" %}
+{% include "_aviso.html" %}
+
+<main class="consulta">
+  {# Si el registro falló por un problema técnico, solo cambia data-consulta-persistida (y la
+     cabecera X-Consulta-Persistida): el resultado se muestra igual (FR-019). #}
+  <section id="resultado" class="tarjeta-consulta resultado resultado-{{ nivel|lower }}"
+           data-nivel="{{ nivel }}" data-sin-regla="{{ 'true' if sin_regla else 'false' }}"
+           data-salvaguarda="{{ 'true' if salvaguarda else 'false' }}"
+           data-consulta-persistida="{{ 'true' if persistida else 'false' }}" aria-labelledby="nivel">
+    <p class="resultado-etiqueta">Resultado de tu consulta</p>
+    <h1 id="nivel" class="resultado-nivel" tabindex="-1">
+      <span class="insignia-nivel insignia-grande nivel-{{ nivel|lower }}">{{ nivel_etiqueta }}</span>
+      <span class="resultado-complemento">{{ titulo_complemento }}</span>
+    </h1>
+    <p class="paso-apoyo">{{ parrafo }}</p>
+
+    {% if mensajes_sistema %}
+    <aside id="mensajes-sistema" class="mensajes-sistema" aria-label="Mensajes del sistema">
+      {% for m in mensajes_sistema %}
+      <p class="mensaje-sistema" data-tipo="{{ m.tipo.value }}"{% if m.sintoma %} data-sintoma="{{ m.sintoma }}"{% endif %}>
+        {% if m.pendiente_aprobacion %}<span class="insignia-pendiente">Pendiente de aprobación médica</span>{% endif %}
+        {{ m.texto }}
+      </p>
+      {% endfor %}
+    </aside>
+    {% endif %}
+
+    <dl class="metricas">
+      <div class="metrica"><dt>Reglas aplicadas</dt><dd>{{ metricas.reglas }}</dd></div>
+      <div class="metrica">
+        <dt>Dosis diaria calculada</dt>
+        <dd>
+          <ul class="metrica-lista">
+            {% for principio, dosis in metricas.dosis %}<li>{{ principio }}: {{ dosis }}</li>{% endfor %}
+          </ul>
+        </dd>
+      </div>
+      <div class="metrica"><dt>Días declarados</dt><dd>{{ metricas.dias }}</dd></div>
+    </dl>
+
+    {% for g in grupos %}
+    <section class="grupo-medicamento" data-medicamento="{{ g.codigo }}" aria-labelledby="grupo-{{ g.codigo }}">
+      <h2 class="grupo-titulo" id="grupo-{{ g.codigo }}">{{ g.nombre }}</h2>
+      <p class="grupo-dosis">{{ g.dosis }} · {{ g.frecuencia }}</p>
+      {% if g.hallazgos %}{{ lista_hallazgos(g.hallazgos) }}
+      {% else %}<p class="grupo-vacio">Ninguna regla validada aplica a este medicamento.</p>{% endif %}
+    </section>
+    {% endfor %}
+
+    {% if general %}
+    <section class="grupo-medicamento grupo-general" data-medicamento="{{ grupo_general }}" aria-labelledby="grupo-general">
+      <h2 class="grupo-titulo" id="grupo-general">La consulta en conjunto</h2>
+      {{ lista_hallazgos(general) }}
+    </section>
+    {% endif %}
+
+    <div id="explicacion" class="explicacion">
+      <h2 class="grupo-titulo">Por qué ves esto</h2>
+      {% if sin_regla %}
+      <p>Ninguna regla validada se aplicó a esta combinación de medicamentos, condiciones y síntomas.</p>
+      {% else %}
+      <p>Se {{ "aplicó" if aplicadas|length == 1 else "aplicaron" }} {{ aplicadas|length }}
+        {{ "regla validada" if aplicadas|length == 1 else "reglas validadas" }}:</p>
+      <ul class="explicacion-reglas">
+        {% for codigo, a_quien in aplicadas %}<li><span class="insignia-regla">{{ codigo }}</span> {{ a_quien }}</li>{% endfor %}
+      </ul>
+      {% for s in subidas %}
+      <p data-subida="{{ s.nivel_motor }}">
+        {% if s.desde %}En el nivel {{ s.nivel_motor }} del motor el resultado subió de {{ s.desde }} a {{ s.hasta }} por {{ s.reglas }}.
+        {% else %}En el nivel {{ s.nivel_motor }} del motor el resultado quedó en {{ s.hasta }} por {{ s.reglas }}.{% endif %}
+      </p>
+      {% endfor %}
+      <p>El nivel final es el más restrictivo de todos los hallazgos: {{ nivel_etiqueta }}.</p>
+      {% endif %}
+    </div>
+
+    <div class="enviada-acciones">
+      <a class="boton boton-principal" href="/consulta/paso/1">Hacer otra consulta</a>
+      <a class="boton boton-secundario" href="/">Volver al inicio</a>
+    </div>
+  </section>
+</main>
+{% endblock %}

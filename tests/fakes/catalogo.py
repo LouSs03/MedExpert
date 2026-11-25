@@ -10,6 +10,7 @@ from decimal import Decimal
 from uuid import UUID, uuid4
 
 from domain.catalogo import Catalogo, DatosConsulta, MedicamentoCatalogo, Presentacion, Termino
+from domain.evaluacion import Resolucion
 
 MENSAJE_FALLO_SIMULADO = "fallo simulado postgresql://usuario:secreto@host/db"
 
@@ -111,11 +112,11 @@ class RegistroConsultaEnMemoria:
 
     def __init__(self, fallar: bool = False) -> None:
         self.fallar = fallar
-        self.registradas: list[tuple[UUID, DatosConsulta]] = []
+        self.registradas: list[tuple[UUID, DatosConsulta, Resolucion]] = []
 
-    def registrar(self, datos: DatosConsulta) -> UUID:
+    def registrar(self, datos: DatosConsulta, resolucion: Resolucion) -> UUID:
         if self.fallar:
             raise RuntimeError(MENSAJE_FALLO_SIMULADO)
         identificador = uuid4()
-        self.registradas.append((identificador, datos))
+        self.registradas.append((identificador, datos, resolucion))
         return identificador

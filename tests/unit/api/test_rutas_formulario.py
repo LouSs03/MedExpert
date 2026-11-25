@@ -5,10 +5,13 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 
+from api.dependencias import MotorCargado
 from api.main import create_app
 from application.casos_uso.cargar_catalogo import CatalogoCargado
 from domain.catalogo import Catalogo
 from fakes.catalogo import CATALOGO, CATALOGO_FICTICIO
+from fakes.conocimiento import CONOCIMIENTO
+from infrastructure.inference.motor_clips import FabricaEntornoMotor, MotorClips
 
 AVISO = "Prototipo académico: no reemplaza la consulta médica o farmacéutica."
 NOMBRES = ("Medicamentos", "Tu salud", "Síntomas", "Resumen")
@@ -18,9 +21,14 @@ COMPLETO = {**PASO_1, **PASO_2}
 """Pasos 1 y 2 completos: sin ellos no se puede mostrar un paso posterior."""
 
 
-def _cliente(catalogo: Catalogo | None = CATALOGO, reglas: int = 33) -> TestClient:
+def _cliente(
+    catalogo: Catalogo | None = CATALOGO, reglas: int = 33, motor: bool = True
+) -> TestClient:
     app = create_app()
     app.state.catalogo = CatalogoCargado(catalogo, reglas) if catalogo else None
+    app.state.motor_cargado = (
+        MotorCargado(CONOCIMIENTO, MotorClips(FabricaEntornoMotor(CONOCIMIENTO))) if motor else None
+    )
     return TestClient(app)
 
 
@@ -140,7 +148,7 @@ def test_portada_muestra_las_cifras_leidas_del_catalogo() -> None:
     assert re.findall(r'paso-numero">(\d)', html) == ["1", "2", "3", "4"]
 
 
-def test_salud_con_catalogo() -> None:
+def test_salud_con_catalogo_y_motor() -> None:
     respuesta = _cliente().get("/salud")
 
     assert respuesta.status_code == 200
@@ -148,8 +156,16 @@ def test_salud_con_catalogo() -> None:
         "catalogo": "disponible",
         "medicamentos": 4,
         "reglas_aprobadas": 33,
-        "motor": "en_construccion",
+        "motor": "disponible",
+        "reglas_en_el_motor": len(CONOCIMIENTO.reglas),
     }
+
+
+def test_salud_503_sin_motor() -> None:
+    respuesta = _cliente(motor=False).get("/salud")
+
+    assert respuesta.status_code == 503
+    assert respuesta.json() == {"catalogo": "disponible", "motor": "no_disponible"}
 
 
 @pytest.mark.parametrize("ruta", ["/", "/consulta/paso/1", "/consulta/paso/4"])
@@ -165,4 +181,4 @@ def test_salud_503_sin_catalogo() -> None:
     respuesta = _cliente(None).get("/salud")
 
     assert respuesta.status_code == 503
-    assert respuesta.json() == {"catalogo": "no_disponible"}
+    assert respuesta.json() == {"catalogo": "no_disponible", "motor": "disponible"}

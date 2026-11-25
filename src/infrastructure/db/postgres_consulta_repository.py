@@ -12,9 +12,11 @@ from sqlalchemy import insert
 from sqlmodel import Session, col
 
 from domain.catalogo import DatosConsulta
+from domain.evaluacion import Resolucion
 from infrastructure.db.modelos import (
     ConsultaCondicionTabla,
     ConsultaMedicamentoTabla,
+    ConsultaReglaDisparadaTabla,
     ConsultaSintomaTabla,
     ConsultaTabla,
     ConsultaTratamientoTabla,
@@ -37,13 +39,14 @@ class PostgresConsultaRepository:
         ).scalar_one()
         return consulta_id
 
-    def registrar(self, datos: DatosConsulta) -> UUID:
-        """Inserta la consulta del formulario y todas sus filas hijas; devuelve el id generado.
-
-        Sin motor todavía: `nivel_resultado` queda en NULL y no hay reglas disparadas.
-        """
+    def registrar(self, datos: DatosConsulta, resolucion: Resolucion) -> UUID:
+        """Inserta la consulta con su nivel, sus filas hijas y las reglas disparadas en orden."""
         try:
-            consulta_id = self._nueva_consulta(dias_tratamiento=datos.dias_tratamiento)
+            consulta_id = self._nueva_consulta(
+                dias_tratamiento=datos.dias_tratamiento,
+                nivel_resultado=resolucion.nivel.value,
+                sin_regla=resolucion.sin_regla,
+            )
             self._insertar(
                 ConsultaMedicamentoTabla,
                 [
@@ -68,6 +71,13 @@ class PostgresConsultaRepository:
             self._insertar(
                 ConsultaTratamientoTabla,
                 [{"consulta_id": consulta_id, "tratamiento_id": t.id} for t in datos.tratamientos],
+            )
+            self._insertar(
+                ConsultaReglaDisparadaTabla,
+                [
+                    {"consulta_id": consulta_id, "regla_id": regla_id, "orden": orden}
+                    for orden, regla_id in enumerate(resolucion.reglas_en_orden, start=1)
+                ],
             )
             self._sesion.commit()
         except Exception:

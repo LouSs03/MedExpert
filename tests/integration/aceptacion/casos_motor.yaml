@@ -1,0 +1,345 @@
+# Biblioteca indexada de casos de aceptación de las 33 reglas del motor de cinco niveles
+# (Principio VIII; Buchanan y Shortliffe, 1984). Red de regresión: si cambia una regla validada
+# por el médico (sus premisas, su nivel o su texto), su caso falla.
+#
+# Cada caso es el conjunto MÍNIMO de hechos que dispara su regla. Medicamentos:
+# [código, mg de la presentación, unidades por toma, cada N horas]. Los mensajes son el texto
+# literal de regla_mensaje, copiado de la base (nunca escrito a mano). Si el médico aprueba una
+# versión nueva de una regla, este archivo se actualiza en el mismo commit (Principio VI).
+casos:
+- codigo: N2-01
+  medicamentos:
+  - [IBUPROFENO, 400, 1, 24]
+  dias: 1
+  condiciones: [EMBARAZO]
+  sintomas: []
+  tratamientos: []
+  nivel: DERIVAR
+  mensajes: [No tome ibuprofeno durante el embarazo sin indicación médica. Consulte con su médico.]
+- codigo: N2-02
+  medicamentos:
+  - [IBUPROFENO, 400, 1, 24]
+  dias: 1
+  condiciones: [LACTANCIA]
+  sintomas: []
+  tratamientos: []
+  nivel: ADVERTIR
+  mensajes: [No se conoce si el ibuprofeno pasa a la leche materna. Consulte antes de tomarlo.]
+- codigo: N2-03
+  medicamentos:
+  - [IBUPROFENO, 400, 1, 24]
+  dias: 1
+  condiciones: [HIPERTENSION]
+  sintomas: []
+  tratamientos: []
+  nivel: ADVERTIR
+  mensajes: [El ibuprofeno puede elevar la presión arterial o empeorar una hipertensión ya existente.]
+- codigo: N2-04
+  nota: basta una de sus dos condiciones (O)
+  medicamentos:
+  - [IBUPROFENO, 400, 1, 24]
+  dias: 1
+  condiciones: [HIGADO_GRASO]
+  sintomas: []
+  tratamientos: []
+  nivel: DERIVAR
+  mensajes: [No se automedique con ibuprofeno si tiene una afección del hígado.]
+- codigo: N2-05
+  medicamentos:
+  - [IBUPROFENO, 400, 1, 24]
+  dias: 1
+  condiciones: [ALERGIA_ANALGESICOS]
+  sintomas: []
+  tratamientos: []
+  nivel: DERIVAR
+  mensajes: [No tome ibuprofeno si ha tenido reacciones alérgicas a analgésicos.]
+- codigo: N2-06
+  medicamentos:
+  - [IBUPROFENO, 400, 1, 24]
+  dias: 1
+  condiciones: [DIABETES]
+  sintomas: []
+  tratamientos: []
+  nivel: ADVERTIR
+  mensajes: [Consulte antes de tomar ibuprofeno.]
+- codigo: N2-07
+  medicamentos:
+  - [IBUPROFENO, 400, 1, 24]
+  dias: 1
+  condiciones: [TERCERA_EDAD]
+  sintomas: []
+  tratamientos: []
+  nivel: ADVERTIR
+  mensajes: [A partir de los 65 años el ibuprofeno requiere control médico.]
+- codigo: N2-08
+  medicamentos:
+  - [IBUPROFENO, 400, 1, 24]
+  dias: 1
+  condiciones: []
+  sintomas: []
+  tratamientos: [ASPIRINA]
+  nivel: ADVERTIR
+  mensajes: [El ibuprofeno puede reducir el efecto protector de la aspirina.]
+- codigo: N2-09
+  medicamentos:
+  - [IBUPROFENO, 400, 1, 24]
+  dias: 1
+  condiciones: []
+  sintomas: []
+  tratamientos: [LOSARTAN]
+  nivel: ADVERTIR
+  mensajes: [El ibuprofeno puede reducir el efecto del tratamiento para la presión.]
+- codigo: N2-10
+  nota: basta una de sus dos condiciones (O)
+  medicamentos:
+  - [PARACETAMOL, 500, 1, 24]
+  dias: 1
+  condiciones: [HEPATOTOXICIDAD]
+  sintomas: []
+  tratamientos: []
+  nivel: DERIVAR
+  mensajes: [No se automedique con paracetamol si tiene una afección del hígado.]
+- codigo: N2-11
+  medicamentos:
+  - [PARACETAMOL, 500, 1, 24]
+  dias: 1
+  condiciones: [ALERGIA_ANALGESICOS]
+  sintomas: []
+  tratamientos: []
+  nivel: DERIVAR
+  mensajes: [No tome paracetamol si ha tenido reacciones alérgicas a analgésicos.]
+- codigo: N2-12
+  medicamentos:
+  - [PARACETAMOL, 500, 1, 24]
+  dias: 1
+  condiciones: [TERCERA_EDAD]
+  sintomas: []
+  tratamientos: []
+  nivel: ADVERTIR
+  mensajes: [A partir de los 65 años la dosis de paracetamol debe reducirse. Consulte cuánto le corresponde.]
+- codigo: N2-13
+  medicamentos:
+  - [PARACETAMOL, 500, 1, 24]
+  dias: 1
+  condiciones: [EMBARAZO]
+  sintomas: []
+  tratamientos: []
+  nivel: ORIENTAR
+  mensajes: [El paracetamol puede usarse en el embarazo a la dosis mínima eficaz y el menor tiempo posible.]
+- codigo: N2-14
+  medicamentos:
+  - [PARACETAMOL, 500, 1, 24]
+  dias: 1
+  condiciones: [LACTANCIA]
+  sintomas: []
+  tratamientos: []
+  nivel: ORIENTAR
+  mensajes: [El paracetamol puede usarse durante la lactancia sin exceder la dosis recomendada. Precaución
+      si el uso es prolongado.]
+- codigo: N2-15
+  medicamentos:
+  - [CETIRIZINA, 10, 1, 24]
+  dias: 1
+  condiciones: [ALERGIA_LACTOSA]
+  sintomas: []
+  tratamientos: []
+  nivel: DERIVAR
+  mensajes: [Este producto contiene lactosa. Consulte antes de tomarlo.]
+- codigo: N2-16
+  nota: solo declarar cetirizina
+  medicamentos:
+  - [CETIRIZINA, 10, 1, 24]
+  dias: 1
+  condiciones: []
+  sintomas: []
+  tratamientos: []
+  nivel: ORIENTAR
+  mensajes: [La cetirizina puede causar somnolencia. Tenga cuidado si va a conducir o manejar maquinaria.]
+- codigo: N2-17
+  medicamentos:
+  - [CETIRIZINA, 10, 1, 24]
+  dias: 1
+  condiciones: [LACTANCIA]
+  sintomas: []
+  tratamientos: []
+  nivel: ADVERTIR
+  mensajes: [La cetirizina pasa a la leche materna. Consulte antes de tomarla.]
+- codigo: N2-18
+  medicamentos:
+  - [CETIRIZINA, 10, 1, 24]
+  dias: 1
+  condiciones: [EMBARAZO]
+  sintomas: []
+  tratamientos: []
+  nivel: ADVERTIR
+  mensajes: [Consulte antes de tomar cetirizina durante el embarazo.]
+- codigo: N2-19
+  medicamentos:
+  - [CETIRIZINA, 10, 1, 24]
+  dias: 1
+  condiciones: [HIPERTENSION]
+  sintomas: []
+  tratamientos: []
+  nivel: ADVERTIR
+  mensajes: [La cetirizina puede elevar la presión arterial. Consulte antes de tomarla si tiene hipertensión.]
+- codigo: N2-20
+  medicamentos:
+  - [CETIRIZINA, 10, 1, 24]
+  dias: 1
+  condiciones: [DIABETES]
+  sintomas: []
+  tratamientos: []
+  nivel: ADVERTIR
+  mensajes: [La persona que padece diabetes debe consultar con un profesional antes de tomar cetirizina.]
+- codigo: N2-21
+  nota: basta uno de sus dos tratamientos (O)
+  medicamentos:
+  - [CETIRIZINA, 10, 1, 24]
+  dias: 1
+  condiciones: []
+  sintomas: []
+  tratamientos: [METFORMINA]
+  nivel: ADVERTIR
+  mensajes: [Consulte antes de combinar cetirizina con el tratamiento que ya está tomando.]
+- codigo: N2-22
+  medicamentos:
+  - [IBUPROFENO, 400, 1, 24]
+  dias: 1
+  condiciones: []
+  sintomas: []
+  tratamientos: [METFORMINA]
+  nivel: DERIVAR
+  mensajes: [Evite combinar ibuprofeno con metformina. Consulte con su médico.]
+- codigo: N2-23
+  medicamentos:
+  - [IBUPROFENO, 800, 1, 24]
+  dias: 1
+  condiciones: []
+  sintomas: []
+  tratamientos: []
+  nivel: ADVERTIR
+  mensajes: [La presentación de 800 mg es de venta bajo receta médica. No la use sin indicación de un
+      profesional.]
+- codigo: N3-01
+  nota: 4000 mg > umbral GENERAL 3000 mg
+  medicamentos:
+  - [PARACETAMOL, 1000, 1, 6]
+  dias: 1
+  condiciones: []
+  sintomas: []
+  tratamientos: []
+  nivel: DERIVAR
+  mensajes: [Lo que piensa tomar supera la cantidad diaria recomendada sin receta. Consulte con un médico
+      o farmacéutico antes de tomarlo.]
+- codigo: N3-02
+  nota: dos productos con paracetamol
+  medicamentos:
+  - [PARACETAMOL, 500, 1, 24]
+  - [PANADOL, 500, 1, 24]
+  dias: 1
+  condiciones: []
+  sintomas: []
+  tratamientos: []
+  nivel: DERIVAR
+  mensajes: [Está por tomar dos productos con el mismo principio activo. Juntos pueden superar la dosis
+      segura.]
+- codigo: N3-03
+  nota: 3000 mg > 2000 mg
+  medicamentos:
+  - [PARACETAMOL, 1000, 1, 8]
+  dias: 1
+  condiciones: [HIGADO_GRASO]
+  sintomas: []
+  tratamientos: []
+  nivel: DERIVAR
+  mensajes: ['Con una afección del hígado, esta cantidad de paracetamol es excesiva.']
+- codigo: N3-04
+  nota: 3000 mg > 2250 mg
+  medicamentos:
+  - [PARACETAMOL, 1000, 1, 8]
+  dias: 1
+  condiciones: [TERCERA_EDAD]
+  sintomas: []
+  tratamientos: []
+  nivel: ADVERTIR
+  mensajes: [A partir de los 65 años conviene reducir la dosis de paracetamol en un 25 %.]
+- codigo: N3-05
+  nota: 'HUECO DE COBERTURA: ibuprofeno es el único AINE del catálogo; la prueba agrega un segundo AINE
+    en una transacción que se deshace'
+  medicamentos:
+  - [IBUPROFENO, 400, 1, 24]
+  - [SEGUNDO_AINE_PRUEBA, 250, 1, 24]
+  dias: 1
+  condiciones: []
+  sintomas: []
+  tratamientos: []
+  nivel: DERIVAR
+  mensajes: [No conviene combinar dos antiinflamatorios. Consulte con un profesional.]
+- codigo: N3-06
+  nota: cada 6 h < intervalo mínimo de 8 h
+  medicamentos:
+  - [IBUPROFENO, 800, 1, 6]
+  dias: 1
+  condiciones: []
+  sintomas: []
+  tratamientos: []
+  nivel: ADVERTIR
+  mensajes: [Está tomando las dosis demasiado seguidas. Deje pasar al menos el intervalo indicado en el
+      envase.]
+- codigo: N4-01
+  nota: 4 días > 3
+  medicamentos:
+  - [PARACETAMOL, 500, 1, 24]
+  dias: 4
+  condiciones: []
+  sintomas: []
+  tratamientos: []
+  nivel: ORIENTAR
+  mensajes: ['Si los síntomas continúan más de tres días tomando medicamentos de venta libre, acuda a
+      un médico.']
+- codigo: N4-02
+  nota: fiebre y 4 días > 3
+  medicamentos:
+  - [PARACETAMOL, 500, 1, 24]
+  dias: 4
+  condiciones: []
+  sintomas: [FIEBRE]
+  tratamientos: []
+  nivel: ADVERTIR
+  mensajes: [Una fiebre que dura más de tres días debe ser evaluada por un médico.]
+- codigo: N4-03
+  nota: uno de sus tres síntomas (O) y 6 días > 5
+  medicamentos:
+  - [PARACETAMOL, 500, 1, 24]
+  dias: 6
+  condiciones: []
+  sintomas: [DOLOR_DENTAL]
+  tratamientos: []
+  nivel: ADVERTIR
+  mensajes: [Un dolor que dura más de cinco días debe ser evaluado.]
+- codigo: N4-04
+  nota: cetirizina no está indicada para la fiebre
+  medicamentos:
+  - [CETIRIZINA, 10, 1, 24]
+  dias: 1
+  condiciones: []
+  sintomas: [FIEBRE]
+  tratamientos: []
+  nivel: ORIENTAR
+  mensajes: [Este medicamento no figura entre los indicados para lo que usted describe. Consulte con un
+      profesional.]
+no_cubiertos:
+- id: paracetamol-fiebre-2-dias
+  medicamentos:
+  - [PARACETAMOL, 500, 1, 8]
+  dias: 2
+  condiciones: []
+  sintomas: [FIEBRE]
+  tratamientos: []
+- id: panadol-dolor-dental-1-dia
+  medicamentos:
+  - [PANADOL, 500, 2, 12]
+  dias: 1
+  condiciones: []
+  sintomas: [DOLOR_DENTAL]
+  tratamientos: []

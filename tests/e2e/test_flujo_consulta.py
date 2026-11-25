@@ -1,4 +1,4 @@
-"""Flujo completo en navegador: los cuatro pasos, el resumen, el envío y el registro (e2e).
+"""Flujo completo en navegador: los cuatro pasos, el resumen, el resultado y el registro (e2e).
 
 Contra la base de pruebas (FR-021). Las consultas que crean estas pruebas se borran al terminar.
 """
@@ -93,15 +93,34 @@ def test_recorrido_completo_registra_la_consulta(
 
     page.click("[data-principal]")
 
-    expect(page.locator("#consulta-enviada")).to_have_attribute("data-consulta-persistida", "true")
-    expect(page.locator("#titulo-paso")).to_have_text("Consulta enviada")
+    resultado = page.locator("#resultado")
+    expect(resultado).to_have_attribute("data-consulta-persistida", "true")
+    expect(resultado).to_have_attribute("data-nivel", "DERIVAR")
+    expect(page.locator("#nivel")).to_contain_text("Derivar al médico")
+    # N3-01 una vez en el grupo de cada medicamento, con sus cifras; duplicación y días aparte.
+    for medicamento in ("PARACETAMOL", "PANADOL"):
+        grupo = page.locator(f'[data-medicamento="{medicamento}"]')
+        expect(grupo.locator('[data-regla="N3-01"]')).to_have_count(1)
+        expect(grupo).to_contain_text("5000 mg")
+    general = page.locator('[data-medicamento="CONSULTA"]')
+    expect(general.locator('[data-regla="N3-02"]')).to_have_count(1)
+    expect(general.locator('[data-regla="N4-01"]')).to_have_count(1)
+    expect(page.locator("#explicacion")).to_contain_text("Por qué ves esto")
     _aviso(page)
     ((consulta_id, dias, nivel),) = _filas(
         engine_pruebas,
         "select id, dias_tratamiento, nivel_resultado from consulta where creado_en >= :t",
         t=inicio,
     )
-    assert (dias, nivel) == (11, None)
+    assert (dias, nivel) == (11, "DERIVAR")
+    # Reglas disparadas en el orden del nivel 5: severidad, especificidad, código.
+    assert _filas(
+        engine_pruebas,
+        "select r.codigo, d.orden from consulta_regla_disparada d "
+        "join regla r on r.id = d.regla_id "
+        "where d.consulta_id = :id order by d.orden",
+        id=consulta_id,
+    ) == [("N3-01", 1), ("N3-02", 2), ("N4-03", 3), ("N4-02", 4), ("N4-01", 5)]
     assert _filas(
         engine_pruebas,
         "select m.codigo, p.mg, cm.unidades, cm.frecuencia_horas from consulta_medicamento cm "
@@ -231,7 +250,7 @@ def test_sin_javascript_el_formulario_funciona(
     page.wait_for_url(re.compile(r"/consulta/paso/4"))
     page.click("[data-principal]")
 
-    expect(page.locator("#consulta-enviada")).to_have_attribute("data-consulta-persistida", "true")
+    expect(page.locator("#resultado")).to_have_attribute("data-consulta-persistida", "true")
     filas = _filas(engine_pruebas, "select 1 from consulta where creado_en >= :t", t=inicio)
     assert len(filas) == 1
     contexto.close()
@@ -263,7 +282,7 @@ def test_en_celular_ninguna_pantalla_desborda(browser: Browser, servidor: str, i
     _siguiente(page, 4)
     revisar()
     page.click("[data-principal]")
-    expect(page.locator("#consulta-enviada")).to_be_visible()
+    expect(page.locator("#resultado")).to_be_visible()
     revisar()
     contexto.close()
 
@@ -273,6 +292,6 @@ def test_enviar_responde_en_menos_de_2_segundos(page: Page, servidor: str, inici
 
     antes = time.monotonic()
     page.click("[data-principal]")
-    expect(page.locator("#consulta-enviada")).to_be_visible()
+    expect(page.locator("#resultado")).to_be_visible()
 
     assert time.monotonic() - antes < 2

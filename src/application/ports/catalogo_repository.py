@@ -4,6 +4,7 @@ from typing import Protocol
 from uuid import UUID
 
 from domain.catalogo import Catalogo, DatosConsulta
+from domain.evaluacion import Resolucion
 
 
 class CatalogoRepository(Protocol):
@@ -21,6 +22,9 @@ class CatalogoRepository(Protocol):
 class RegistroConsultaRepository(Protocol):
     """Destino del registro anónimo de cada consulta enviada desde el formulario."""
 
-    def registrar(self, datos: DatosConsulta) -> UUID:
-        """Guarda la consulta y sus filas hijas en una sola transacción; devuelve su id."""
+    def registrar(self, datos: DatosConsulta, resolucion: Resolucion) -> UUID:
+        """Guarda la consulta, su nivel, sus filas hijas y las reglas disparadas en orden.
+
+        Todo en una sola transacción; devuelve el id de la consulta.
+        """
         ...
