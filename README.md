@@ -8,44 +8,63 @@ Prototipo académico desarrollado como tesis de pregrado.
 
 ## Qué es y qué no es
 
-**Es** un sistema experto que, a partir del medicamento que una persona piensa tomar
-(paracetamol o ibuprofeno), sus síntomas y algunas condiciones (embarazo, diabetes,
-hipertensión, edad de 60 años o más, otros tratamientos, uso de antigripal o de aspirina),
-devuelve:
+**Es** un sistema experto que recibe, en un formulario de cuatro pasos, lo que una persona piensa
+tomar y su situación:
+
+- los **medicamentos** (uno o varios), cada uno con su dosis por toma y su frecuencia, y los días
+  de tratamiento;
+- sus **alergias**, **condiciones** (embarazo, tercera edad, hipertensión, enfermedad renal…) y
+  **tratamientos** de uso regular;
+- sus **síntomas**.
+
+Con eso devuelve:
 
 - un **nivel de orientación**: *Orientar*, *Advertir* o *Derivar al médico*;
-- los **mensajes aprobados** por un médico especialista para ese caso;
-- la **explicación del razonamiento**: qué reglas (R01–R30) se aplicaron.
+- los **mensajes aprobados** por un médico especialista, agrupados por medicamento;
+- la **explicación del razonamiento**: qué reglas se aplicaron, a qué medicamento y por qué subió
+  el nivel, con las cifras calculadas (por ejemplo, la dosis diaria y el umbral superado).
 
-Razona por **encadenamiento hacia adelante** con CLIPS sobre una base de conocimiento de
-**30 reglas** validadas por un médico especialista, guardadas en PostgreSQL.
+Razona con un **motor de inferencia de cinco niveles** en CLIPS, por encadenamiento hacia
+adelante. La base de conocimiento tiene **33 reglas** validadas por un médico especialista,
+guardadas en PostgreSQL junto con los productos, sus presentaciones, los límites de dosis y las
+indicaciones.
 
 **No es** un sistema de prescripción ni de diagnóstico:
 
-- No indica dosis, frecuencias ni duración de tratamientos, salvo que el texto aprobado de una
-  regla lo diga literalmente.
-- No inventa recomendaciones: si ninguna regla aplica, responde *Derivar al médico*.
-- Solo conoce 2 medicamentos, 6 síntomas y 7 condiciones. Cualquier caso fuera de ese
-  vocabulario queda fuera de su alcance.
+- No recomienda dosis: compara lo que la persona declara con los límites validados.
+- No inventa recomendaciones: todo mensaje sale de una regla aprobada o es uno de los dos textos
+  del sistema de la especificación (FR-011 y FR-020).
+- Solo conoce los productos, condiciones, tratamientos y síntomas que están en la base. Lo que no
+  está en la base no aparece en el formulario.
 - No reemplaza al médico ni al farmacéutico en ningún caso.
 
 ## Cómo razona
 
-1. La persona elige **un** medicamento, marca **al menos un** síntoma y cero o más condiciones.
-2. Una regla se dispara si están presentes **todos** sus síntomas y condiciones. Los hechos de
-   más no la bloquean, salvo en las reglas "sin condiciones", que solo se disparan si no se marcó
-   ninguna condición.
-3. Si se disparan varias reglas, se muestran **todas**: primero las de nivel más severo, luego
-   las más específicas y luego por código. El nivel final es el más severo
-   (*Derivar* > *Advertir* > *Orientar*).
-4. **Si no se dispara ninguna regla**, el resultado es *Derivar al médico*, con un mensaje que
-   indica que la combinación no está cubierta por la base de conocimiento validada.
-5. **Salvaguarda de cobertura**: si algún síntoma marcado no aparece en ninguna regla disparada,
-   el nivel sube como mínimo a *Advertir* y se añade un mensaje del sistema que remite a un
-   médico o farmacéutico.
-6. Cada consulta se registra (sin datos personales) con sus hechos, el nivel y las reglas
-   aplicadas. Si el registro falla por un error técnico, el resultado se muestra igual y el error
-   queda en el log, con las credenciales ocultas.
+El detalle está en [docs/motor-cinco-niveles.md](docs/motor-cinco-niveles.md).
+
+1. **Nivel 1, abstracción y cálculo.** No produce mensajes: calcula hechos.
+   - Principio activo y familia de cada producto.
+   - Dosis por toma y al día.
+   - Dosis diaria **por principio activo**: Paracetamol y Panadol se suman, y así se detecta la
+     duplicación.
+   - Umbral e intervalo aplicables según las condiciones.
+   - Frecuencia insuficiente y falta de indicación.
+2. **Niveles 2, 3 y 4, reglas de la base.** Se generan desde `v_reglas_motor`. Las premisas del
+   mismo tipo se combinan con O y las de tipos distintos, con Y. El nivel 4 incluye además la
+   **salvaguarda de cobertura** (FR-020): un síntoma marcado que no está indicado para ninguno de
+   los medicamentos eleva el resultado a *Advertir* y se nombra con un mensaje del sistema
+   «pendiente de aprobación médica».
+3. **Nivel 5, resolución.**
+   - El nivel final es el **más restrictivo** (*Derivar* > *Advertir* > *Orientar*).
+   - Los mensajes se ordenan por severidad, luego por especificidad y luego por código.
+   - **Si no se dispara ninguna regla**, el resultado es *Derivar al médico* con el mensaje de
+     combinación no cubierta.
+4. **Registro.** Cada consulta se registra sin datos personales, con lo declarado, el nivel y las
+   reglas disparadas en orden. Si el registro falla por un error técnico, el resultado se muestra
+   igual; solo cambia una marca interna (`X-Consulta-Persistida`).
+
+Criterio fijo: entre varios valores aplicables gana siempre el **más restrictivo**. En un techo
+de dosis es el más bajo; en un intervalo mínimo, el más alto.
 
 ## Arquitectura
 
@@ -53,63 +72,84 @@ Arquitectura hexagonal (puertos y adaptadores). Las dependencias apuntan siempre
 
 ```text
     ┌──────────────────────────────────────────────────────────────────┐
-    │ api/  (FastAPI, Jinja2, DTOs Pydantic)                           │
+    │ api/  (FastAPI, Jinja2)                                          │
+    │ formulario de cuatro pasos, página de resultado,                 │
     │ raíz de composición: create_app() y Depends                      │
     └──────────────────────────────────────────────────────────────────┘
                     │ usa
                     ▼
     ┌──────────────────────────────────────────────────────────────────┐
     │ application/                                                     │
-    │   casos de uso: CargarBaseConocimiento, EvaluarConsulta          │
-    │   puertos: ReglaRepository, ConsultaRepository, MotorInferencia  │
+    │   casos de uso: CargarCatalogo, CargarConocimiento,              │
+    │                 AtenderConsulta (evalúa y registra)              │
+    │   puertos: CatalogoRepository, ConocimientoRepository,           │
+    │            RegistroConsultaRepository, MotorInferencia           │
     └──────────────────────────────────────────────────────────────────┘
                     │ usa
                     ▼
     ┌──────────────────────────────────────────────────────────────────┐
     │ domain/  (Python puro, sin librerías externas)                   │
-    │   Regla, Vocabulario, HechosConsulta, Nivel, Consulta,           │
-    │   ResolucionPorSeveridad (+ salvaguarda), mensajes del sistema   │
+    │   Catalogo, DatosConsulta, ConocimientoMotor, ReglaMotor,        │
+    │   EvaluacionMotor (hallazgos, cifras, resolución), Nivel,        │
+    │   mensajes del sistema                                           │
     └──────────────────────────────────────────────────────────────────┘
                     ▲
                     │ usa el dominio e implementa los puertos de application/
     ┌──────────────────────────────────────────────────────────────────┐
     │ infrastructure/                                                  │
-    │   db/         PostgresReglaRepository,                           │
-    │               PostgresConsultaRepository   (SQLModel)            │
-    │   inference/  ClipsMotorInferencia, FabricaEntornoClips          │
-    │               (clipspy: un entorno CLIPS limpio por consulta)    │
+    │   db/         repositorios de catálogo, conocimiento y registro  │
+    │               (SQLModel)                                         │
+    │   inference/  MotorClips, FabricaEntornoMotor, traductor de      │
+    │               premisas (clipspy: un entorno limpio por consulta) │
     │   config.py, logging.py  (redacción de secretos)                 │
     └──────────────────────────────────────────────────────────────────┘
 ```
 
 - `domain/` no importa nada fuera de la biblioteca estándar, y `application/` solo importa
-  `domain/`.
+  `domain/`. El contrato del motor (`MotorInferencia`) solo usa tipos del dominio.
 - `clips` solo se importa en `infrastructure/inference/`, y SQLModel, SQLAlchemy y psycopg solo
   en `infrastructure/db/`.
 - La prueba `tests/unit/test_arquitectura.py` hace fallar la suite si se rompe cualquiera de
   estas reglas.
-- Patrones: Repository, Port/Adapter (con `FakeMotorInferencia` para pruebas sin CLIPS),
-  Strategy (resolución del nivel), Factory (entornos CLIPS) y DTO.
+- Patrones: Repository, Port/Adapter (con `MotorEnMemoria` para pruebas sin CLIPS), Factory
+  (entornos CLIPS) y DTO.
 
 La gobernanza del proyecto está en la constitución
-([.specify/memory/constitution.md](.specify/memory/constitution.md)). El diseño de esta
-funcionalidad está en [specs/001-consulta-orientacion/](specs/001-consulta-orientacion/).
+([.specify/memory/constitution.md](.specify/memory/constitution.md)).
+
+### API JSON retirada
+
+Hasta la versión de una sola pantalla existía `POST /api/v1/consultas`, que recibía **un**
+medicamento, sus síntomas y sus condiciones. Se retiró junto con todo su stack (el caso de uso
+`EvaluarConsulta`, el adaptador CLIPS y el lector de reglas del esquema v1). Las razones:
+
+- **No podía funcionar con el esquema v2.** Las reglas pasaron a tener premisas
+  (`regla_premisa`), niveles del motor y umbrales de dosis. Ese stack solo sabía leer reglas
+  «medicamento + síntomas + condiciones», y respondía 503 desde la migración.
+- **Su contrato ya no describe una consulta.** Una consulta v2 necesita presentación,
+  frecuencia, días y varios medicamentos.
+- **Era código muerto con pruebas propias**, que daba una cobertura engañosa.
+
+Añadir otra entrada sigue siendo posible **sin tocar el dominio**. Por ejemplo, una API JSON
+nueva, una CLI o una integración con otro sistema. Bastaría un adaptador en `api/`, o en otra
+capa externa, que construya un `DatosConsulta` y llame al caso de uso `AtenderConsulta`. El
+motor, las reglas y el registro son los mismos que usa el formulario.
 
 ## Requisitos
 
 - Python **3.12 o superior**. La versión de referencia es **3.13** (`.python-version`).
-- Una base PostgreSQL con el esquema y las 30 reglas aprobadas (hoy alojada en Supabase).
-- Para las pruebas de integración y e2e: una **segunda** base, separada, solo para pruebas
-  (ver [docs/base-de-pruebas.md](docs/base-de-pruebas.md)).
+- Una base PostgreSQL con el esquema v2 y las reglas aprobadas (hoy alojada en Supabase).
+- Para las pruebas de integración, aceptación y e2e: una **segunda** base, separada, solo para
+  pruebas (ver [docs/base-de-pruebas.md](docs/base-de-pruebas.md)).
 
 ## Instalación
 
 ```bash
-python -m venv .venv
-# Windows: .venv\Scripts\activate     Linux/macOS: source .venv/bin/activate
-pip install -e ".[dev]"
+uv sync --extra dev                # o: python -m venv .venv && pip install -e ".[dev]"
 playwright install chromium        # solo para las pruebas e2e
 ```
+
+`uv.lock` fija las versiones exactas con las que corren las pruebas.
 
 Copia `.env.example` a `.env` (nunca se versiona) y completa las variables:
 
@@ -132,23 +172,16 @@ uvicorn api.main:create_app --factory --app-dir src --reload
 
 | Ruta | Descripción |
 |------|-------------|
-| `GET /` | Formulario de consulta |
-| `POST /consulta` | Envío del formulario; muestra el resultado |
-| `POST /api/v1/consultas` | API JSON (ver [contracts/http.md](specs/001-consulta-orientacion/contracts/http.md)) |
-| `GET /salud` | 200 si la base de conocimiento está cargada; 503 si no |
+| `GET /` | Portada |
+| `GET /consulta/paso/{1..4}` | Formulario de cuatro pasos; el estado viaja en la URL |
+| `POST /consulta` | Envío: evalúa con el motor, registra y muestra el resultado |
+| `GET /salud` | 200 si el catálogo y el motor están cargados; 503 si no |
 
-Ejemplo de consulta JSON:
-
-```bash
-curl -X POST http://127.0.0.1:8000/api/v1/consultas \
-  -H "Content-Type: application/json" \
-  -d '{"medicamento": "PARACETAMOL", "sintomas": ["DOLOR_CABEZA"], "condiciones": []}'
-```
-
-La aplicación lee las reglas **al arrancar**. Para que tome en cuenta una regla nueva o
-modificada, hay que reiniciarla. Si al arrancar no puede cargar ninguna regla aprobada, todas
-las pantallas responden "servicio no disponible". Si la base no responde, cada intento de
-conexión se abandona a los 10 s, para que el arranque no se cuelgue.
+La aplicación lee el catálogo, el conocimiento y las reglas **al arrancar**, y traduce las reglas
+a CLIPS en ese momento. Si una regla no se puede traducir o el conocimiento no se puede leer, no
+hay motor: el envío responde "servicio no disponible" y lo reintenta en la siguiente petición.
+Para que tome en cuenta una regla nueva o modificada, hay que reiniciarla. Si la base no
+responde, cada intento de conexión se abandona a los 10 s.
 
 > Ojo: con `DATABASE_URL` apuntando a la base real, cada consulta que hagas a mano queda
 > registrada en ella. Para probar, apunta `DATABASE_URL` a la base de pruebas.
@@ -160,11 +193,11 @@ Nunca leen ni escriben en la base real (FR-021).
 
 | Tipo | Comando | Qué cubre |
 |------|---------|-----------|
-| Unitarias | `pytest -m "not integration and not aceptacion and not e2e"` | Dominio, casos de uso con dobles, traducción de las 30 reglas a CLIPS, rutas, configuración, logs y regla de dependencia. No necesita base de datos |
-| Integración | `pytest -m "integration and not lento"` | Repositorios contra PostgreSQL real, carga completa de la base, registro atómico, ausencia de datos personales y RLS |
-| Aceptación | `pytest -m aceptacion` | Biblioteca de casos R01–R30 (un caso por regla) y combinaciones no cubiertas. Es la suite de regresión: se ejecuta en cada cambio |
-| e2e | `pytest -m e2e` | Navegador real (Playwright): un caso por nivel, salvaguarda, combinaciones no cubiertas y tiempo de respuesta menor de 2 s |
-| Lentas | `pytest -m lento` | Las **16.128** combinaciones posibles comparadas con un oráculo de la especificación (unos 2,5 min) y 20 consultas simultáneas |
+| Unitarias | `pytest tests/unit` | Dominio, casos de uso con dobles, niveles 1 y 5 y traducción de premisas con CLIPS real, rutas, configuración, logs y regla de dependencia. No necesita base de datos |
+| Integración | `pytest -m "integration and not lento"` | Repositorios contra PostgreSQL real, registro atómico, versiones de regla, ausencia de datos personales y RLS |
+| Aceptación | `pytest -m aceptacion` | Biblioteca de las **33 reglas** (un caso mínimo por regla, con su nivel y su texto literal), combinaciones no cubiertas, composición y salvaguarda. Es la suite de regresión |
+| e2e | `pytest -m e2e` | Navegador real (Playwright): recorrido completo con registro en la base, «Editar» desde el resumen, validación, sin JavaScript, celular a 360 px y tiempo de respuesta menor de 2 s |
+| Lentas | `pytest -m lento` | **Por pares**: 80 consultas que cubren los 3485 pares de valores de 30 factores, comparadas con un oráculo escrito desde la semántica de los cinco niveles. Y 20 consultas simultáneas |
 | Todo, rápido | `pytest -m "not lento"` | Todo menos las lentas |
 | Todo, con cobertura | `pytest --cov=domain --cov=application --cov-report=term-missing --cov-fail-under=80` | Suite completa; exige al menos 80 % de cobertura en `domain` y `application` |
 
@@ -194,36 +227,25 @@ Servicio web de Python:
     despliegue.
   - `SALVAGUARDA_PENDIENTE_APROBACION=true`: opcional, pero conviene dejarla explícita.
   - **No** se configura `TEST_DATABASE_URL`.
-- **Verificado sin desplegar**: el arranque se comprobó en un entorno limpio con Python 3.13.13,
-  y todas las dependencias, incluido `clipspy`, tienen paquetes precompilados para Linux x86_64.
-- **Si la base no carga**: `/salud` devuelve 503 cuando la base de conocimiento no pudo cargarse
-  al arrancar. Así Render detecta el despliegue como fallido, en lugar de publicar un servicio
-  que solo muestra "no disponible".
+- **Si el catálogo o el motor no cargan**: `/salud` devuelve 503. Así Render detecta el
+  despliegue como fallido, en lugar de publicar un servicio que solo muestra "no disponible".
 
 ## Limitaciones
 
 Conviene tenerlas presentes al evaluar o presentar el sistema:
 
-- **Cobertura de solo 30 reglas.** De las 16.128 combinaciones posibles de medicamento,
-  síntomas y condiciones, unas **4.365 (27 %) no activan ninguna regla** y terminan en *Derivar
-  al médico* con el mensaje de combinación no cubierta. Es la respuesta segura, pero indica
-  cuánto del espacio de consultas no está cubierto por conocimiento validado.
-- **La salvaguarda de cobertura cambia mucho el resultado.** Sin ella, 731 combinaciones darían
-  *Orientar*; con ella, **657 de esas 731** suben a *Advertir*, porque algún síntoma marcado
-  queda sin regla. Solo 74 combinaciones terminan en *Orientar*.
+- **Un hueco conocido de cobertura: N3-05** (dos o más AINE). Ibuprofeno es el único AINE del
+  catálogo y el formulario no permite repetir un producto, así que hoy no se alcanza. Se vuelve
+  alcanzable cuando haya otro producto de la familia `AINE_NO_SELECTIVO` en la base.
 - **El texto de la salvaguarda está pendiente de aprobación médica.** Lo define el sistema, no
   una regla validada. Se muestra con el distintivo "Pendiente de aprobación médica" hasta que el
   médico lo apruebe (Principio I de la constitución).
-- **La aprobación de las reglas no está registrada en la base.** Las 30 reglas están en estado
-  `aprobada`, pero los campos `aprobada_por` y `fecha_aprobacion` están vacíos. La trazabilidad
-  de quién aprobó cada regla y cuándo depende hoy de documentación externa.
 - **Sin interfaz para administrar reglas.** El sistema solo lee la base de conocimiento.
   Aprobar, versionar o rechazar reglas se hace directamente en la base, y cada cambio exige
   volver a ejecutar la suite de aceptación.
-- **Las condiciones las declara la persona.** Por ejemplo, el sistema no pide la edad: la
-  persona marca "Adulto mayor (60 años o más)". El resultado depende de que la información sea
-  correcta.
-- **Alcance reducido**: dos medicamentos, interfaz solo en español, sin cuentas de usuario y sin
+- **Lo declara la persona.** El sistema no pide la edad ni verifica diagnósticos: la persona marca
+  "Tercera edad" o "Enfermedad renal". El resultado depende de que la información sea correcta.
+- **Alcance reducido**: cuatro productos, interfaz solo en español, sin cuentas de usuario y sin
   historial de consultas visible para la persona.
 - **Usabilidad sin medir todavía**: la prueba de usabilidad ya se realizó, pero la medición del
   objetivo de completar una consulta en menos de un minuto (SC-004) se hará con la ficha de
