@@ -25,7 +25,7 @@ Con eso devuelve:
   el nivel, con las cifras calculadas (por ejemplo, la dosis diaria y el umbral superado).
 
 Razona con un **motor de inferencia de cinco niveles** en CLIPS, por encadenamiento hacia
-adelante. La base de conocimiento tiene **33 reglas** validadas por un médico especialista,
+adelante. La base de conocimiento tiene **34 reglas** validadas por un médico especialista,
 guardadas en PostgreSQL junto con los productos, sus presentaciones, los límites de dosis y las
 indicaciones.
 
@@ -50,15 +50,23 @@ El detalle está en [docs/motor-cinco-niveles.md](docs/motor-cinco-niveles.md).
    - Umbral e intervalo aplicables según las condiciones.
    - Frecuencia insuficiente y falta de indicación.
 2. **Niveles 2, 3 y 4, reglas de la base.** Se generan desde `v_reglas_motor`. Las premisas del
-   mismo tipo se combinan con O y las de tipos distintos, con Y. El nivel 4 incluye además la
-   **salvaguarda de cobertura** (FR-020): un síntoma marcado que no está indicado para ninguno de
-   los medicamentos eleva el resultado a *Advertir* y se nombra con un mensaje del sistema
-   «pendiente de aprobación médica».
-3. **Nivel 5, resolución.**
+   mismo tipo se combinan con O y las de tipos distintos, con Y. El nivel 4 incluye además dos
+   **salvaguardas del sistema** que elevan el resultado a *Advertir* y se nombran con un mensaje
+   «pendiente de aprobación médica»: la de **cobertura** (FR-020), para un síntoma que no está
+   indicado para ninguno de los medicamentos, y la de **verificación**, para un medicamento sin
+   límites de dosis verificables.
+3. **Nivel 5, verificación y resolución.**
+   - Primero, N5-01 (*Orientar*): se dispara solo si el conocimiento permitió verificar todos los
+     medicamentos (máximo diario e intervalo mínimo) y no hay ningún hallazgo *Advertir* ni
+     *Derivar*, ni la salvaguarda. *Orientar* significa «se verificó y pasó», nunca «no ocurrió
+     nada».
    - El nivel final es el **más restrictivo** (*Derivar* > *Advertir* > *Orientar*).
    - Los mensajes se ordenan por severidad, luego por especificidad y luego por código.
-   - **Si no se dispara ninguna regla**, el resultado es *Derivar al médico* con el mensaje de
-     combinación no cubierta y, después, el de la salvaguarda con los síntomas sin orientación.
+   - **Si no se dispara ninguna regla**, ni siquiera N5-01, el resultado es *Derivar al médico*
+     con el mensaje de combinación no cubierta y, después, el de la salvaguarda con los síntomas
+     sin orientación.
+   - La página muestra siempre **Lo que va a tomar** (cifras del nivel 1 y de `limite_dosis`) y,
+     solo si el nivel final es *Orientar*, **Cómo tomarlo** (textos de `medicamento_informacion`).
 4. **Registro.** Cada consulta se registra sin datos personales, con lo declarado, el nivel y las
    reglas disparadas en orden. Si el registro falla por un error técnico, el resultado se muestra
    igual; solo cambia una marca interna (`X-Consulta-Persistida`).
@@ -195,9 +203,9 @@ Nunca leen ni escriben en la base real (FR-021).
 |------|---------|-----------|
 | Unitarias | `pytest tests/unit` | Dominio, casos de uso con dobles, niveles 1 y 5 y traducción de premisas con CLIPS real, rutas, configuración, logs y regla de dependencia. No necesita base de datos |
 | Integración | `pytest -m "integration and not lento"` | Repositorios contra PostgreSQL real, registro atómico, versiones de regla, ausencia de datos personales y RLS |
-| Aceptación | `pytest -m aceptacion` | Biblioteca de las **33 reglas** (un caso mínimo por regla, con su nivel y su texto literal), combinaciones no cubiertas, composición y salvaguarda. Es la suite de regresión |
+| Aceptación | `pytest -m aceptacion` | Biblioteca de las **34 reglas** (un caso mínimo por regla, con su nivel y su texto literal), usos verificados, combinaciones no cubiertas, composición y salvaguarda. Es la suite de regresión |
 | e2e | `pytest -m e2e` | Navegador real (Playwright): recorrido completo con registro en la base, «Editar» desde el resumen, validación, sin JavaScript, celular a 360 px y tiempo de respuesta menor de 2 s |
-| Lentas | `pytest -m lento` | **Por pares**: 80 consultas que cubren los 3485 pares de valores de 30 factores, comparadas con un oráculo escrito desde la semántica de los cinco niveles; análisis de sensibilidad con cuatro motores rotos a propósito; recorrido de los usos correctos, que mide el hueco de reglas de orientación; y 20 consultas simultáneas. Las cifras se imprimen en un resumen «Evidencia de validación» ([docs/motor-cinco-niveles.md](docs/motor-cinco-niveles.md#evidencia-de-validación-del-motor)) |
+| Lentas | `pytest -m lento` | **Por pares**: 80 consultas que cubren los 3485 pares de valores de 30 factores, comparadas con un oráculo escrito desde la semántica de los cinco niveles; análisis de sensibilidad con seis motores rotos a propósito; recorrido de los usos correctos, que mide cuántos derivan sin regla; y 20 consultas simultáneas. Las cifras se imprimen en un resumen «Evidencia de validación» ([docs/motor-cinco-niveles.md](docs/motor-cinco-niveles.md#evidencia-de-validación-del-motor)) |
 | Todo, rápido | `pytest -m "not lento"` | Todo menos las lentas |
 | Todo, con cobertura | `pytest --cov=domain --cov=application --cov-report=term-missing --cov-fail-under=80` | Suite completa; exige al menos 80 % de cobertura en `domain` y `application` |
 
@@ -234,19 +242,19 @@ Servicio web de Python:
 
 Conviene tenerlas presentes al evaluar o presentar el sistema:
 
-- **La base no tiene reglas de orientación para un uso correcto.** Las 33 reglas son
-  advertencias, contraindicaciones y límites. Por eso un uso correcto termina en *Derivar al
-  médico* sin regla. Ejemplo: paracetamol 500 mg cada 8 horas para el dolor de cabeza, 1 día,
-  sin condiciones. Pasa en 264 de los 270 usos correctos posibles con un solo medicamento; solo
-  la cetirizina recibe *Orientar*, por N2-16. Las reglas que faltan las debe redactar y aprobar el
-  médico especialista. Evidencia y detalle en
+- **Los usos correctos se orientan con una sola regla, N5-01.** Hasta el 24/11/2026 la base no
+  tenía reglas de orientación para un uso correcto, y 264 de los 270 usos correctos posibles con
+  un solo medicamento terminaban en *Derivar al médico* sin regla. Con N5-01 son 0 de 270. Un
+  medicamento sin límites de dosis verificables no se orienta: la salvaguarda de verificación lo
+  eleva a *Advertir* y lo nombra. Evidencia y detalle en
   [docs/motor-cinco-niveles.md](docs/motor-cinco-niveles.md#huecos-conocidos).
 - **Un hueco conocido de cobertura: N3-05** (dos o más AINE). Ibuprofeno es el único AINE del
   catálogo y el formulario no permite repetir un producto, así que hoy no se alcanza. Se vuelve
   alcanzable cuando haya otro producto de la familia `AINE_NO_SELECTIVO` en la base.
-- **El texto de la salvaguarda está pendiente de aprobación médica.** Lo define el sistema, no
-  una regla validada. Se muestra con el distintivo "Pendiente de aprobación médica" hasta que el
-  médico lo apruebe (Principio I de la constitución).
+- **Los textos de las salvaguardas están pendientes de aprobación médica.** Los de cobertura por
+  síntoma y de verificación por medicamento los define el sistema, no una regla validada. Se
+  muestran con el distintivo "Pendiente de aprobación médica" hasta que el médico los apruebe
+  (Principio I de la constitución).
 - **Sin interfaz para administrar reglas.** El sistema solo lee la base de conocimiento.
   Aprobar, versionar o rechazar reglas se hace directamente en la base, y cada cambio exige
   volver a ejecutar la suite de aceptación.
