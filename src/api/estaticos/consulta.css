@@ -562,6 +562,16 @@
 .hallazgo-cifras dt::after { content: ":"; }
 .hallazgo-cifras dd { margin: 0; color: var(--tinta); font-weight: 700; }
 
+/* Lo que va a tomar (cifras, siempre) y Cómo tomarlo (solo ORIENTAR). */
+.bloque-uso { padding: 20px 0; border-top: 1px solid var(--borde); }
+.bloque-uso > .grupo-titulo { margin-bottom: 12px; }
+.uso-medicamento { padding: 14px 16px; border: 1px solid var(--borde); border-radius: var(--radio-control); background: var(--blanco); }
+.uso-medicamento + .uso-medicamento { margin-top: 12px; }
+.uso-titulo { margin: 0; color: var(--tinta); font-size: 17px; font-weight: 800; }
+.uso-declarado { margin: 4px 0 0; color: var(--tinta); }
+.uso-textos { display: grid; gap: 6px; margin: 8px 0 0; padding-left: 20px; color: var(--tinta); }
+.uso-fuente { margin: 8px 0 0; color: var(--texto); font-size: 14px; }
+
 .explicacion {
   margin-top: 8px;
   padding: 18px 16px;

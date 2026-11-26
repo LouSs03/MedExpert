@@ -43,7 +43,7 @@
     {% if mensajes_sistema %}
     <aside id="mensajes-sistema" class="mensajes-sistema" aria-label="Mensajes del sistema">
       {% for m in mensajes_sistema %}
-      <p class="mensaje-sistema" data-tipo="{{ m.tipo.value }}"{% if m.sintoma %} data-sintoma="{{ m.sintoma }}"{% endif %}>
+      <p class="mensaje-sistema" data-tipo="{{ m.tipo.value }}"{% if m.sintoma %} data-sintoma="{{ m.sintoma }}"{% endif %}{% if m.medicamento %} data-medicamento="{{ m.medicamento }}"{% endif %}>
         {% if m.pendiente_aprobacion %}<span class="insignia-pendiente">Pendiente de aprobación médica</span>{% endif %}
         {{ m.texto }}
       </p>
@@ -77,6 +77,36 @@
     <section class="grupo-medicamento grupo-general" data-medicamento="{{ grupo_general }}" aria-labelledby="grupo-general">
       <h2 class="grupo-titulo" id="grupo-general">La consulta en conjunto</h2>
       {{ lista_hallazgos(general) }}
+    </section>
+    {% endif %}
+
+    {# Cifras del nivel 1 y de limite_dosis, siempre; no son consejo. #}
+    <section id="lo-que-va-a-tomar" class="bloque-uso" aria-labelledby="titulo-lo-que-va-a-tomar">
+      <h2 class="grupo-titulo" id="titulo-lo-que-va-a-tomar">Lo que va a tomar</h2>
+      {% for m in lo_que_va_a_tomar %}
+      <div class="uso-medicamento" data-tomar="{{ m.codigo }}">
+        <h3 class="uso-titulo">{{ m.nombre }}</h3>
+        <p class="uso-declarado">{{ m.declarado }}</p>
+        <dl class="hallazgo-cifras">
+          {% for etiqueta, valor in m.cifras %}<div><dt>{{ etiqueta }}</dt><dd>{{ valor }}</dd></div>{% endfor %}
+        </dl>
+      </div>
+      {% endfor %}
+    </section>
+
+    {# Solo en ORIENTAR: en ADVERTIR o DERIVAR sería contradictorio explicar cómo tomarlo. #}
+    {% if como_tomarlo %}
+    <section id="como-tomarlo" class="bloque-uso" aria-labelledby="titulo-como-tomarlo">
+      <h2 class="grupo-titulo" id="titulo-como-tomarlo">Cómo tomarlo</h2>
+      {% for m in como_tomarlo %}
+      <div class="uso-medicamento" data-como-tomar="{{ m.codigo }}">
+        <h3 class="uso-titulo">{{ m.nombre }}</h3>
+        <ul class="uso-textos">
+          {% for texto in m.textos %}<li>{{ texto }}</li>{% endfor %}
+        </ul>
+        {% for fuente in m.fuentes %}<p class="uso-fuente">Fuente: {{ fuente }}</p>{% endfor %}
+      </div>
+      {% endfor %}
     </section>
     {% endif %}
 

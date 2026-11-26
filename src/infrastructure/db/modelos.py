@@ -64,6 +64,23 @@ class MedicamentoTabla(SQLModel, table=True):
     requiere_receta: bool = Field(default=False, sa_column_kwargs={"server_default": text("false")})
 
 
+class MedicamentoInformacionTabla(SQLModel, table=True):
+    """Tabla `medicamento_informacion`: cómo tomar cada producto, en orden y con su fuente."""
+
+    __tablename__ = "medicamento_informacion"
+    __table_args__ = (
+        UniqueConstraint(
+            "medicamento_id", "orden", name="medicamento_informacion_medicamento_id_orden_key"
+        ),
+    )
+
+    id: int = Field(primary_key=True, sa_type=SmallInteger)
+    medicamento_id: int = Field(foreign_key="medicamento.id", sa_type=SmallInteger)
+    orden: int = Field(sa_type=SmallInteger)
+    texto: str = Field(sa_type=Text)
+    fuente: str = Field(sa_type=Text)
+
+
 class PresentacionTabla(SQLModel, table=True):
     """Tabla `presentacion`: dosis por toma de cada medicamento."""
 

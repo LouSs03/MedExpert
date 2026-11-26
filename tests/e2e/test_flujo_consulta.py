@@ -295,3 +295,59 @@ def test_enviar_responde_en_menos_de_2_segundos(page: Page, servidor: str, inici
     expect(page.locator("#resultado")).to_be_visible()
 
     assert time.monotonic() - antes < 2
+
+
+def test_caso_benigno_orienta_y_muestra_como_tomarlo(
+    browser: Browser, servidor: str, engine_pruebas: Engine, inicio: Any
+) -> None:
+    """Paracetamol 500 mg, una tableta cada 6 horas, dolor de cabeza, 1 día, sin condiciones:
+    N5-01 orienta, y se ven «Lo que va a tomar» y «Cómo tomarlo» (en celular, sin desbordar)."""
+    contexto = browser.new_context(viewport={"width": 360, "height": 800})
+    page = contexto.new_page()
+    page.goto(f"{servidor}/consulta/paso/1")
+    page.select_option("#medicamento_1", "PARACETAMOL")
+    page.select_option("#dosis_1", label="500 mg (1 tableta)")
+    page.select_option("#frecuencia_1", label="Cada 6 horas")
+    page.select_option("#dias", "1")
+    _siguiente(page, 2)
+    for casilla in ("#sin_alergias", "#sin_condiciones", "#sin_tratamientos"):
+        page.check(casilla)
+    _siguiente(page, 3)
+    page.check("#grupo-sintomas-DOLOR_CABEZA")
+    _siguiente(page, 4)
+    page.click("[data-principal]")
+
+    resultado = page.locator("#resultado")
+    expect(resultado).to_have_attribute("data-nivel", "ORIENTAR")
+    expect(resultado).to_have_attribute("data-sin-regla", "false")
+    expect(page.locator('[data-medicamento="CONSULTA"] [data-regla="N5-01"]')).to_have_count(1)
+    tomar = page.locator('#lo-que-va-a-tomar [data-tomar="PARACETAMOL"]')
+    expect(tomar).to_contain_text("1 tableta de 500 mg cada 6 horas, durante 1 día")
+    expect(tomar).to_contain_text("3000 mg, límite general")
+    textos = [
+        t
+        for (t,) in _filas(
+            engine_pruebas,
+            "select i.texto from medicamento_informacion i "
+            "join medicamento m on m.id = i.medicamento_id "
+            "where m.codigo = 'PARACETAMOL' order by i.orden",
+        )
+    ]
+    assert textos, "la base de pruebas no tiene información de uso del paracetamol"
+    expect(page.locator('#como-tomarlo [data-como-tomar="PARACETAMOL"] li')).to_have_text(textos)
+    assert not page.evaluate(
+        "document.documentElement.scrollWidth > document.documentElement.clientWidth"
+    )
+    ((consulta_id, nivel),) = _filas(
+        engine_pruebas,
+        "select id, nivel_resultado from consulta where creado_en >= :t",
+        t=inicio,
+    )
+    assert nivel == "ORIENTAR"
+    assert _filas(
+        engine_pruebas,
+        "select r.codigo from consulta_regla_disparada d join regla r on r.id = d.regla_id "
+        "where d.consulta_id = :id",
+        id=consulta_id,
+    ) == [("N5-01",)]
+    contexto.close()

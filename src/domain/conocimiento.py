@@ -3,6 +3,9 @@
 Se lee de la base al arrancar: principio activo y familia de cada producto, sus presentaciones,
 los límites de dosis por contexto, qué condiciones activan cada contexto, para qué síntomas está
 indicado cada producto y las reglas aprobadas vigentes. Aquí no hay ningún dato escrito a mano.
+
+También la información de uso de cada producto (medicamento_informacion), que el motor no usa: la
+página de resultado la muestra solo cuando el nivel final es ORIENTAR.
 """
 
 from dataclasses import dataclass
@@ -54,6 +57,16 @@ class Indicacion:
 
 
 @dataclass(frozen=True)
+class InformacionUso:
+    """Fila de medicamento_informacion: cómo tomar el producto, con la fuente del texto."""
+
+    medicamento: str
+    orden: int
+    texto: str
+    fuente: str
+
+
+@dataclass(frozen=True)
 class ConocimientoMotor:
     """Todo el conocimiento de referencia con el que razona el motor."""
 
@@ -62,6 +75,15 @@ class ConocimientoMotor:
     contextos: tuple[ContextoCondicion, ...]
     indicaciones: tuple[Indicacion, ...]
     reglas: tuple[ReglaMotor, ...] = ()
+    informacion: tuple[InformacionUso, ...] = ()
+
+    def informacion_de(self, medicamento: str) -> tuple[InformacionUso, ...]:
+        """Información de uso de un producto, en su orden."""
+        return tuple(
+            sorted(
+                (i for i in self.informacion if i.medicamento == medicamento), key=lambda i: i.orden
+            )
+        )
 
     def nombres(self) -> dict[str, str]:
         """Nombre visible de cada principio activo y familia, por código (para la página)."""

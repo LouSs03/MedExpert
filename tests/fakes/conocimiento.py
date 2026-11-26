@@ -1,7 +1,8 @@
 """Conocimiento de referencia de prueba con los mismos datos que la base v2, y su repositorio.
 
 Los medicamentos y presentaciones son los de fakes.catalogo. Los límites, contextos e
-indicaciones copian las tablas limite_dosis, limite_contexto_condicion e indicacion.
+indicaciones copian las tablas limite_dosis, limite_contexto_condicion e indicacion. La información
+de uso tiene textos de prueba (no los de medicamento_informacion), desordenados a propósito.
 """
 
 from decimal import Decimal
@@ -11,6 +12,7 @@ from domain.conocimiento import (
     ConocimientoMotor,
     ContextoCondicion,
     Indicacion,
+    InformacionUso,
     LimiteDosis,
     MedicamentoFarmacologico,
 )
@@ -67,6 +69,11 @@ CONOCIMIENTO = ConocimientoMotor(
             for m in ("IBUPROFENO", "PANADOL", "PARACETAMOL")
             for s in ("DOLOR_CABEZA", "DOLOR_DENTAL", "DOLOR_MUSCULAR", "FIEBRE")
         ),
+    ),
+    informacion=(
+        InformacionUso("PARACETAMOL", 2, "Uso de prueba 2 de paracetamol.", "Fuente de prueba A"),
+        InformacionUso("IBUPROFENO", 1, "Uso de prueba 1 de ibuprofeno.", "Fuente de prueba B"),
+        InformacionUso("PARACETAMOL", 1, "Uso de prueba 1 de paracetamol.", "Fuente de prueba A"),
     ),
 )
 

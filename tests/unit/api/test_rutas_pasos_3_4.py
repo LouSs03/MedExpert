@@ -374,6 +374,43 @@ def test_sin_sintomas_no_cubiertos_no_hay_salvaguarda() -> None:
     assert re.search(r'<section id="resultado"[^>]*data-salvaguarda="false"', html)
 
 
+def test_medicamento_sin_limite_advierte_con_su_mensaje_y_atributo() -> None:
+    """Ibuprofeno sin límite en la base: salvaguarda de verificación, ADVERTIR, sin «sin regla»."""
+    sin_limite = replace(
+        BASE, limites=tuple(li for li in BASE.limites if li.principio_activo != "IBUPROFENO")
+    )
+    pares = [
+        ("medicamento_1", "IBUPROFENO"), ("dosis_1", "6"), ("frecuencia_1", "8"), ("dias", "1"),
+        ("sin_alergias", "1"), ("sin_condiciones", "1"), ("sin_tratamientos", "1"),
+        ("sintomas", "DOLOR_CABEZA"),
+    ]  # fmt: skip
+
+    html = _enviar(_cliente(conocimiento=sin_limite), pares).text
+
+    assert re.search(
+        r'<section id="resultado"[^>]*data-nivel="ADVERTIR"[^>]*data-sin-regla="false"', html
+    )
+    aside = re.search(r'<aside id="mensajes-sistema".*?</aside>', html, re.S)
+    assert aside
+    mensaje = re.search(
+        r'<p class="mensaje-sistema"[^>]*data-medicamento="IBUPROFENO">.*?</p>',
+        aside.group(0),
+        re.S,
+    )
+    assert mensaje
+    texto = _texto(mensaje.group(0))
+    assert "Pendiente de aprobación médica" in texto
+    assert (
+        "De Ibuprofeno no se conocen todavía sus límites de dosis en la base de conocimiento "
+        "validada. Consulte a un médico o farmacéutico."
+    ) in texto
+    assert "Máximo diario aplicable No registrado" in _uso(html, 'data-tomar="IBUPROFENO"')
+    # La subida del nivel 4 nombra la salvaguarda de verificación.
+    explicacion = re.search(r'<div id="explicacion".*?</div>', html, re.S)
+    assert explicacion
+    assert "la salvaguarda de verificación (Ibuprofeno)" in _texto(explicacion.group(0))
+
+
 def test_sin_reglas_la_pagina_muestra_los_dos_mensajes_en_orden() -> None:
     sin_reglas = replace(CONOCIMIENTO, reglas=())
 
@@ -388,3 +425,96 @@ def test_sin_reglas_la_pagina_muestra_los_dos_mensajes_en_orden() -> None:
         "COMBINACION_NO_CUBIERTA",
         "SINTOMA_NO_CUBIERTO",
     ]
+
+
+# ── Lo que va a tomar y Cómo tomarlo ──────────────────────────────────────────
+
+VERIFICADO = _regla(
+    4, "X5-1", Nivel.ORIENTAR, 5,
+    Premisa(TipoPremisa.VERIFICACION_COMPLETA), Premisa(TipoPremisa.SIN_CONFLICTO),
+)  # fmt: skip
+BENIGNO = [
+    ("medicamento_1", "PARACETAMOL"),
+    ("dosis_1", "1"),
+    ("frecuencia_1", "6"),
+    ("dias", "1"),
+    ("sin_alergias", "1"),
+    ("condiciones", "TERCERA_EDAD"),
+    ("sin_tratamientos", "1"),
+    ("sintomas", "DOLOR_CABEZA"),
+]
+
+
+def _uso(html: str, atributo: str) -> str:
+    encontrado = re.search(rf'<div class="uso-medicamento" {atributo}.*?</dl>', html, re.S)
+    assert encontrado, atributo
+    return _texto(encontrado.group(0))
+
+
+def test_lo_que_va_a_tomar_se_ve_siempre_con_las_cifras_del_nivel_1() -> None:
+    """DERIVAR: Paracetamol 500x2 cada 8 h + Panadol 500 cada 6 h, más de 10 días."""
+    html = _enviar(_cliente(), CONSULTA).text
+
+    assert re.search(r'<section id="lo-que-va-a-tomar"', html)
+    assert _uso(html, 'data-tomar="PARACETAMOL"') == (
+        "Paracetamol 2 tabletas de 500 mg cada 8 horas, durante más de 10 días "
+        "Dosis por toma: 1000 mg Tomas al día: 3 "
+        "Dosis diaria de paracetamol: 5000 mg, suma de Paracetamol y Panadol "
+        "Máximo diario aplicable: 3000 mg, límite general Intervalo mínimo exigido: 6 horas"
+    ).replace(": ", " ")
+    assert "1 tableta de 500 mg cada 6 horas" in _uso(html, 'data-tomar="PANADOL"')
+    assert 'id="como-tomarlo"' not in html  # nivel final DERIVAR
+
+
+def test_orientar_muestra_como_tomarlo_en_orden_y_el_maximo_reducido() -> None:
+    base = replace(CONOCIMIENTO, reglas=(VERIFICADO,))
+
+    html = _enviar(_cliente(conocimiento=base), BENIGNO).text
+
+    assert re.search(
+        r'<section id="resultado"[^>]*data-nivel="ORIENTAR"[^>]*data-sin-regla="false"', html
+    )
+    assert 'data-regla="X5-1"' in _seccion(html, 'data-medicamento="CONSULTA"')
+    tomar = _uso(html, 'data-tomar="PARACETAMOL"')
+    assert "1 tableta de 500 mg cada 6 horas, durante 1 día" in tomar
+    assert "Dosis diaria de paracetamol 2000 mg Máximo" in tomar
+    assert "Máximo diario aplicable 2250 mg, reducido por tercera edad" in tomar
+    como = re.search(r'<section id="como-tomarlo".*?</section>', html, re.S)
+    assert como
+    assert _texto(como.group(0)) == (
+        "Cómo tomarlo Paracetamol Uso de prueba 1 de paracetamol. "
+        "Uso de prueba 2 de paracetamol. Fuente: Fuente de prueba A"
+    )
+    # Los bloques van después de los mensajes de las reglas y antes de la explicación.
+    assert html.index('data-regla="X5-1"') < html.index('id="lo-que-va-a-tomar"')
+    assert html.index('id="lo-que-va-a-tomar"') < html.index('id="como-tomarlo"')
+    assert html.index('id="como-tomarlo"') < html.index('id="explicacion"')
+
+
+@pytest.mark.parametrize("nivel", [Nivel.ADVERTIR, Nivel.DERIVAR])
+def test_como_tomarlo_no_se_muestra_si_no_es_orientar(nivel: Nivel) -> None:
+    edad = _regla(5, "X2-9", nivel, 2, Premisa(TipoPremisa.CONDICION, "TERCERA_EDAD", "="))
+    base = replace(CONOCIMIENTO, reglas=(VERIFICADO, edad))
+
+    html = _enviar(_cliente(conocimiento=base), BENIGNO).text
+
+    assert f'data-nivel="{nivel.value}"' in html
+    assert 'data-regla="X5-1"' not in html  # hay conflicto
+    assert 'id="lo-que-va-a-tomar"' in html
+    assert 'id="como-tomarlo"' not in html
+    assert "Uso de prueba" not in html
+
+
+def test_un_medicamento_sin_informacion_de_uso_no_aparece_en_como_tomarlo() -> None:
+    pares = [(k, v) for k, v in BENIGNO if k != "condiciones"] + [
+        ("sin_condiciones", "1"), ("medicamento_2", "CETIRIZINA"), ("dosis_2", "9"),
+        ("frecuencia_2", "24"),
+    ]  # fmt: skip
+    base = replace(CONOCIMIENTO, reglas=(VERIFICADO,))
+
+    html = _enviar(_cliente(conocimiento=base), pares).text
+
+    assert 'data-nivel="ORIENTAR"' in html
+    assert 'data-como-tomar="PARACETAMOL"' in html
+    assert 'data-como-tomar="CETIRIZINA"' not in html
+    assert "Máximo diario aplicable 20 mg, límite general" in _uso(html, 'data-tomar="CETIRIZINA"')

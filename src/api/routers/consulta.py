@@ -134,7 +134,7 @@ async def enviar_consulta(
     respuesta = plantillas.TemplateResponse(
         request,
         "resultado.html",
-        {"aviso": AVISO, **contexto_resultado(resultado, datos, motor.conocimiento.nombres())},
+        {"aviso": AVISO, **contexto_resultado(resultado, datos, motor.conocimiento)},
     )
     _marcar_persistencia(respuesta, resultado.registrada)
     return respuesta

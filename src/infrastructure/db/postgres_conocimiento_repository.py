@@ -12,6 +12,7 @@ from domain.conocimiento import (
     ConocimientoMotor,
     ContextoCondicion,
     Indicacion,
+    InformacionUso,
     LimiteDosis,
     MedicamentoFarmacologico,
 )
@@ -23,6 +24,7 @@ from infrastructure.db.modelos import (
     IndicacionTabla,
     LimiteContextoCondicionTabla,
     LimiteDosisTabla,
+    MedicamentoInformacionTabla,
     MedicamentoTabla,
     PresentacionTabla,
     PrincipioActivoTabla,
@@ -63,7 +65,7 @@ class PostgresConocimientoRepository:
         self._origen = origen
 
     def obtener_conocimiento(self) -> ConocimientoMotor:
-        """Devuelve productos, límites, contextos, indicaciones y reglas, en orden estable."""
+        """Devuelve productos, límites, contextos, indicaciones, reglas e información de uso."""
         with Session(self._origen) as sesion:
             presentaciones: dict[int, list[Presentacion]] = defaultdict(list)
             for p in sesion.exec(
@@ -146,4 +148,20 @@ class PostgresConocimientoRepository:
                 )
                 for f in sesion.execute(SQL_REGLAS).mappings()
             )
-        return ConocimientoMotor(medicamentos, limites, contextos, indicaciones, reglas)
+            informacion = tuple(
+                InformacionUso(medicamento, i.orden, i.texto, i.fuente)
+                for i, medicamento in sesion.exec(
+                    select(MedicamentoInformacionTabla, MedicamentoTabla.codigo)
+                    .join(
+                        MedicamentoTabla,
+                        col(MedicamentoTabla.id) == col(MedicamentoInformacionTabla.medicamento_id),
+                    )
+                    .order_by(
+                        col(MedicamentoInformacionTabla.medicamento_id),
+                        col(MedicamentoInformacionTabla.orden),
+                    )
+                )
+            )
+        return ConocimientoMotor(
+            medicamentos, limites, contextos, indicaciones, reglas, informacion
+        )
