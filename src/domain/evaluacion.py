@@ -46,6 +46,9 @@ class CalculoPrincipioActivo:
     """El mg_max_automedicacion más bajo entre GENERAL y los contextos activos."""
     intervalo_minimo_horas: int | None
     """El intervalo más largo (más restrictivo) entre GENERAL y los contextos activos."""
+    condiciones_umbral: tuple[str, ...] = ()
+    """Condiciones declaradas cuyo contexto dejó el umbral por debajo del GENERAL, en el orden
+    declarado. Vacío: el umbral es el GENERAL (también si un contexto lo iguala)."""
 
 
 @dataclass(frozen=True)
@@ -57,6 +60,8 @@ class Abstraccion:
     productos_por_familia: dict[str, int] = field(default_factory=dict)
     contextos_activos: frozenset[str] = frozenset()
     dias: int = 0
+    verificacion_completa: bool = False
+    """Todos los medicamentos tienen máximo diario aplicable e intervalo mínimo de presentación."""
 
     def principio_activo(self, codigo: str) -> CalculoPrincipioActivo | None:
         """Devuelve el agregado de ese principio activo, o None si no se declaró."""
@@ -169,6 +174,8 @@ class Subida:
     reglas: tuple[str, ...]
     salvaguarda: tuple[str, ...] = ()
     """Síntomas (códigos) de la salvaguarda de cobertura que también subieron el nivel."""
+    medicamentos_no_verificados: tuple[str, ...] = ()
+    """Medicamentos (códigos) de la salvaguarda de verificación que también subieron el nivel."""
 
 
 @dataclass(frozen=True)
@@ -184,6 +191,10 @@ class Resolucion:
     """Salvaguarda de cobertura (FR-020): síntomas marcados que no están indicados para ninguno
     de los medicamentos declarados, en el orden en que se marcaron. También sin regla: el nivel
     ya es DERIVAR, pero los síntomas se nombran igual."""
+    medicamentos_no_verificados: tuple[str, ...] = ()
+    """Salvaguarda de verificación: medicamentos declarados sin un máximo diario aplicable o sin
+    el intervalo mínimo de su presentación, en el orden declarado. El nivel sube a ADVERTIR como
+    mínimo: no se da una respuesta tranquilizadora sobre algo que no se pudo revisar."""
 
 
 SIN_EVALUAR = Resolucion(Nivel.DERIVAR, True, ())

@@ -10,11 +10,11 @@ Hechos de la consulta:
 Hechos que afirma el nivel 1 (abstracción y cálculo; no produce mensajes):
     medicamento, principio-activo, familia, contexto-activo, dosis-toma, dosis-diaria,
     conteo-principio-activo, conteo-familia, umbral, intervalo-aplicable,
-    intervalo-exigido, frecuencia-menor-al-intervalo, sin-indicacion
-Hechos que afirman las reglas de la base (niveles 2, 3 y 4):
+    intervalo-exigido, frecuencia-menor-al-intervalo, sin-indicacion, verificacion-completa
+Hechos que afirman las reglas de la base (niveles 2 a 5):
     hallazgo
-Hecho que afirma la salvaguarda de cobertura (nivel 4, regla del sistema):
-    sintoma-no-cubierto
+Hechos que afirman las salvaguardas del sistema (nivel 4, reglas del sistema):
+    sintoma-no-cubierto, medicamento-no-verificado
 Hechos que afirma el nivel 5 (resolución y explicación):
     resolucion, orden-regla, nivel-etapa, subida
 """
@@ -41,18 +41,19 @@ PLANTILLAS: tuple[str, ...] = (
     "(deftemplate MAIN::medicamento (slot codigo))",
     "(deftemplate MAIN::principio-activo (slot codigo))",
     "(deftemplate MAIN::familia (slot codigo))",
-    "(deftemplate MAIN::contexto-activo (slot contexto))",
+    "(deftemplate MAIN::contexto-activo (slot contexto) (slot condicion))",
     "(deftemplate MAIN::dosis-toma (slot medicamento) (slot principio-activo) (slot familia)"
     " (slot mg-presentacion) (slot mg-por-toma) (slot tomas-al-dia) (slot mg-al-dia))",
     "(deftemplate MAIN::dosis-diaria (slot principio-activo) (slot mg))",
     "(deftemplate MAIN::conteo-principio-activo (slot codigo) (slot productos))",
     "(deftemplate MAIN::conteo-familia (slot codigo) (slot productos))",
-    "(deftemplate MAIN::umbral (slot principio-activo) (slot mg))",
+    "(deftemplate MAIN::umbral (slot principio-activo) (slot mg) (multislot condiciones))",
     "(deftemplate MAIN::intervalo-aplicable (slot principio-activo) (slot horas))",
     "(deftemplate MAIN::intervalo-exigido (slot medicamento) (slot horas))",
     "(deftemplate MAIN::frecuencia-menor-al-intervalo (slot medicamento))",
     "(deftemplate MAIN::sin-indicacion (slot medicamento))",
-    # Niveles 2 a 4: cada regla de la base afirma un hallazgo con su código, nivel, especificidad
+    "(deftemplate MAIN::verificacion-completa)",
+    # Niveles 2 a 5: cada regla de la base afirma un hallazgo con su código, nivel, especificidad
     # y mensajes (de regla_mensaje), y el sujeto al que se refiere (si lo tiene).
     "(deftemplate MAIN::hallazgo (slot regla-id) (slot codigo) (slot nivel-motor) (slot nivel)"
     " (slot especificidad) (multislot mensajes) (slot medicamento (default nil))"
@@ -62,15 +63,16 @@ PLANTILLAS: tuple[str, ...] = (
     "(deftemplate MAIN::orden-regla (slot regla-id) (slot posicion))",
     "(deftemplate MAIN::nivel-etapa (slot nivel-motor) (slot nivel))",
     "(deftemplate MAIN::subida (slot nivel-motor) (slot desde) (slot hasta))",
-    # Salvaguarda de cobertura (nivel 4, regla del sistema).
+    # Salvaguardas del sistema (nivel 4, reglas del sistema).
     "(deftemplate MAIN::sintoma-no-cubierto (slot sintoma))",
+    "(deftemplate MAIN::medicamento-no-verificado (slot medicamento))",
 )
 
 DEFMODULOS: tuple[str, ...] = tuple(f"(defmodule {m} (import MAIN ?ALL))" for m in MODULOS)
 
 # Dentro de NIVEL-1 la prioridad ordena las etapas: abstraer (30) → calcular por toma (20) →
-# agregar y fijar umbrales (10) → comparar (0). Todos los hechos de la consulta existen antes
-# de ejecutar, así que cada etapa ve completa la anterior.
+# agregar y fijar umbrales (10) → comparar (0) → verificar el conocimiento (-10). Todos los
+# hechos de la consulta existen antes de ejecutar, así que cada etapa ve completa la anterior.
 REGLAS_NIVEL_1: tuple[str, ...] = (
     # Por cada medicamento declarado, su principio activo y su familia.
     """(defrule NIVEL-1::abstraer-medicamento
@@ -85,7 +87,7 @@ REGLAS_NIVEL_1: tuple[str, ...] = (
   (condicion (codigo ?c))
   (contexto-condicion (contexto ?ctx) (condicion ?c))
   =>
-  (assert (contexto-activo (contexto ?ctx))))""",
+  (assert (contexto-activo (contexto ?ctx) (condicion ?c))))""",
     # Dosis por toma (mg por unidades) y tomas al día (24 / frecuencia).
     """(defrule NIVEL-1::calcular-dosis-toma
   (declare (salience 20))
@@ -121,6 +123,8 @@ REGLAS_NIVEL_1: tuple[str, ...] = (
   (assert (conteo-familia (codigo ?f) (productos ?productos))))""",
     # Umbral aplicable: el mg_max_automedicacion MÁS BAJO entre la fila GENERAL y las de los
     # contextos activos. Intervalo aplicable: el más largo (más restrictivo) entre esas filas.
+    # El umbral guarda además las condiciones declaradas que lo bajaron (las de los contextos que
+    # dan ese mínimo); si la fila GENERAL también lo da, no lo bajó ninguna.
     """(defrule NIVEL-1::fijar-umbral-e-intervalo
   (declare (salience 10))
   (principio-activo (codigo ?pa))
@@ -137,7 +141,22 @@ REGLAS_NIVEL_1: tuple[str, ...] = (
     (if (and (neq ?l:intervalo-minimo nil)
              (or (eq ?intervalo nil) (> ?l:intervalo-minimo ?intervalo)))
      then (bind ?intervalo ?l:intervalo-minimo)))
-  (if (neq ?umbral nil) then (assert (umbral (principio-activo ?pa) (mg ?umbral))))
+  (if (neq ?umbral nil)
+   then
+    (bind ?condiciones (create$))
+    (bind ?general FALSE)
+    (do-for-all-facts ((?l limite-dosis))
+      (and (eq ?l:principio-activo ?pa)
+           (neq ?l:mg-max-automedicacion nil)
+           (= ?l:mg-max-automedicacion ?umbral))
+      (if (eq ?l:contexto GENERAL)
+       then (bind ?general TRUE)
+       else
+        (do-for-all-facts ((?c contexto-activo)) (eq ?c:contexto ?l:contexto)
+          (if (not (member$ ?c:condicion ?condiciones))
+           then (bind ?condiciones (create$ ?condiciones ?c:condicion))))))
+    (if ?general then (bind ?condiciones (create$)))
+    (assert (umbral (principio-activo ?pa) (mg ?umbral) (condiciones ?condiciones))))
   (if (neq ?intervalo nil)
    then (assert (intervalo-aplicable (principio-activo ?pa) (horas ?intervalo)))))""",
     # Intervalo exigido: el MÁS LARGO entre el de la presentación y el aplicable por contexto
@@ -162,22 +181,51 @@ REGLAS_NIVEL_1: tuple[str, ...] = (
   (not (and (sintoma (codigo ?s)) (indicacion (medicamento ?m) (sintoma ?s))))
   =>
   (assert (sin-indicacion (medicamento ?m))))""",
+    # Verificación completa (premisa VERIFICACION_COMPLETA): el conocimiento permitió verificar
+    # lo declarado. Para TODOS los medicamentos, su principio activo tiene un umbral aplicable
+    # (el nivel 3 pudo comparar la dosis) y su presentación tiene intervalo mínimo (N3-06 pudo
+    # comparar la frecuencia). Corre al final (-10), cuando ya se afirmaron los umbrales.
+    """(defrule NIVEL-1::verificacion-completa
+  (declare (salience -10))
+  (exists (toma))
+  (forall (toma (medicamento ?m) (presentacion ?p))
+          (producto (codigo ?m) (principio-activo ?pa))
+          (umbral (principio-activo ?pa))
+          (presentacion (id ?p) (medicamento ?m) (intervalo-minimo ?i&:(numberp ?i))))
+  =>
+  (assert (verificacion-completa)))""",
 )
 
-# Nivel 4, regla del sistema (no de la base): salvaguarda de cobertura POR SÍNTOMA (FR-020). Un
-# síntoma marcado que no está indicado para NINGUNO de los medicamentos declarados no puede
-# quedar en silencio: N4-04 solo mira si ningún síntoma está indicado para un producto, y con
-# «dolor de cabeza + calambres» callaría sobre los calambres. Cuenta como ADVERTIR en el nivel 5.
+# Nivel 4, reglas del sistema (no de la base). Son salvaguardas de seguridad: no se da una
+# respuesta tranquilizadora sobre algo que no se revisó. Cuentan como ADVERTIR en el nivel 5.
 REGLAS_SISTEMA_NIVEL_4: tuple[str, ...] = (
+    # Cobertura POR SÍNTOMA (FR-020): un síntoma marcado que no está indicado para NINGUNO de los
+    # medicamentos declarados no puede quedar en silencio. N4-04 solo mira si ningún síntoma está
+    # indicado para un producto, y con «dolor de cabeza + calambres» callaría sobre los calambres.
     """(defrule NIVEL-4::salvaguarda-sintoma-no-cubierto
   (sintoma (codigo ?s))
   (exists (toma))
   (not (and (toma (medicamento ?m)) (indicacion (medicamento ?m) (sintoma ?s))))
   =>
   (assert (sintoma-no-cubierto (sintoma ?s))))""",
+    # Verificación POR MEDICAMENTO: un medicamento declarado del que no se puede obtener un máximo
+    # diario aplicable (su principio activo no tiene umbral) o el intervalo mínimo de su
+    # presentación (no es un número) no se pudo revisar; nombrarlo evita una orientación falsa.
+    # Es el complemento exacto de verificacion-completa (nivel 1): si alguno no se verifica, esa
+    # no se afirma, y aquí se nombra cuál.
+    """(defrule NIVEL-4::salvaguarda-medicamento-no-verificado
+  (toma (medicamento ?m) (presentacion ?p))
+  (producto (codigo ?m) (principio-activo ?pa))
+  (presentacion (id ?p) (intervalo-minimo ?i))
+  (or (not (umbral (principio-activo ?pa)))
+      (test (not (numberp ?i))))
+  =>
+  (assert (medicamento-no-verificado (medicamento ?m))))""",
 )
 
 # Nivel 5: recoge los hallazgos acumulados. Lo disparan todas las consultas (patrón consulta).
+# Las reglas de la base del nivel 5 (p. ej. N5-01) corren antes, con prioridad 30 o 25 (ver
+# traductor_premisas): resolver-nivel (20) ya cuenta sus hallazgos.
 REGLAS_NIVEL_5: tuple[str, ...] = (
     """(deffunction NIVEL-5::severidad (?nivel)
   (if (eq ?nivel DERIVAR) then (return 3))
@@ -207,11 +255,15 @@ REGLAS_NIVEL_5: tuple[str, ...] = (
   (bind ?maximo 0)
   (do-for-all-facts ((?h hallazgo)) TRUE
     (bind ?maximo (max ?maximo (severidad ?h:nivel))))
-  (if (= ?maximo 0)
+  (bind ?no-verificado (any-factp ((?m medicamento-no-verificado)) TRUE))
+  (if (and (= ?maximo 0) (not ?no-verificado))
    then (assert (resolucion (nivel DERIVAR) (sin-regla TRUE)))
    else
-    ; La salvaguarda de cobertura eleva a ADVERTIR como mínimo (nunca baja el nivel).
+    ; Las salvaguardas del sistema elevan a ADVERTIR como mínimo (nunca bajan el nivel): la de
+    ; cobertura por síntoma y la de un medicamento sin límites verificables. La segunda, además,
+    ; impide «sin regla»: hay una respuesta del sistema, aunque no se disparara ninguna regla.
     (if (any-factp ((?s sintoma-no-cubierto)) TRUE) then (bind ?maximo (max ?maximo 2)))
+    (if ?no-verificado then (bind ?maximo (max ?maximo 2)))
     (assert (resolucion (nivel (nivel-de ?maximo)) (sin-regla FALSE)))))""",
     # Orden de presentación de las reglas (una posición por regla, aunque tenga varios sujetos).
     """(defrule NIVEL-5::ordenar-hallazgos
@@ -231,12 +283,14 @@ REGLAS_NIVEL_5: tuple[str, ...] = (
   (consulta)
   =>
   (bind ?anterior 0)
-  (loop-for-count (?k 2 4) do
+  (loop-for-count (?k 2 5) do
     (bind ?maximo ?anterior)
     (do-for-all-facts ((?h hallazgo)) (= ?h:nivel-motor ?k)
       (bind ?maximo (max ?maximo (severidad ?h:nivel))))
     (if (and (= ?k 4) (any-factp ((?h hallazgo)) TRUE)
               (any-factp ((?s sintoma-no-cubierto)) TRUE))
+     then (bind ?maximo (max ?maximo 2)))
+    (if (and (= ?k 4) (any-factp ((?m medicamento-no-verificado)) TRUE))
      then (bind ?maximo (max ?maximo 2)))
     (assert (nivel-etapa (nivel-motor ?k) (nivel (nivel-de ?maximo))))
     (if (> ?maximo ?anterior)

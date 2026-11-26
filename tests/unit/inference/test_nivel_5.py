@@ -272,3 +272,123 @@ def test_solo_con_reglas_del_nivel_4_la_subida_tambien_nombra_la_salvaguarda() -
     subidas = evaluar(PARACETAMOL_CABEZA_CALAMBRES, n4).resolucion.subidas
 
     assert subidas == (Subida(4, None, Nivel.ADVERTIR, (), ("CALAMBRES",)),)
+
+
+# ── Reglas de la base del nivel 5 (como N5-01) ────────────────────────────────
+
+
+def verificado_sin_conflicto() -> ReglaMotor:
+    """Como N5-01: ORIENTAR si se verificó todo y no hay conflicto."""
+    return regla(
+        Premisa(T.VERIFICACION_COMPLETA), Premisa(T.SIN_CONFLICTO),
+        nivel=Nivel.ORIENTAR, nivel_motor=5, especificidad=2,
+    )  # fmt: skip
+
+
+def test_verificado_y_sin_conflicto_orienta_y_no_es_sin_regla() -> None:
+    n5 = verificado_sin_conflicto()
+
+    evaluacion = evaluar(consulta(("PARACETAMOL", 1, 6), sintomas=("DOLOR_CABEZA",)), n5)
+
+    assert (evaluacion.resolucion.nivel, evaluacion.resolucion.sin_regla) == (
+        Nivel.ORIENTAR, False,
+    )  # fmt: skip
+    assert [(h.codigo, h.medicamento, h.nivel_motor) for h in evaluacion.hallazgos] == [
+        (n5.codigo, None, 5)
+    ]
+    assert evaluacion.resolucion.subidas == (Subida(5, None, Nivel.ORIENTAR, (n5.codigo,)),)
+
+
+def test_con_un_hallazgo_orientar_previo_conviven_y_el_nivel_5_no_sube() -> None:
+    orientar = cetirizina(Nivel.ORIENTAR, especificidad=1)
+    n5 = verificado_sin_conflicto()
+
+    evaluacion = evaluar(CETIRIZINA, orientar, n5)
+
+    assert {h.codigo for h in evaluacion.hallazgos} == {orientar.codigo, n5.codigo}
+    assert evaluacion.resolucion.nivel is Nivel.ORIENTAR
+    # Orden: mismo nivel, gana la especificidad (2 de N5 sobre 1).
+    assert evaluacion.resolucion.reglas_en_orden == (n5.id, orientar.id)
+    assert [(s.nivel_motor, s.desde, s.hasta) for s in evaluacion.resolucion.subidas] == [
+        (2, None, Nivel.ORIENTAR)
+    ]
+
+
+def test_sin_disparar_el_nivel_5_y_sin_hallazgos_se_mantiene_sin_regla() -> None:
+    evaluacion = evaluar(
+        consulta(("PARACETAMOL", 1, 6), sintomas=("CALAMBRES",)), verificado_sin_conflicto()
+    )
+
+    assert (evaluacion.resolucion.nivel, evaluacion.resolucion.sin_regla) == (
+        Nivel.DERIVAR, True,
+    )  # fmt: skip
+    assert evaluacion.hallazgos == ()
+    assert evaluacion.resolucion.sintomas_no_cubiertos == ("CALAMBRES",)
+
+
+# ── Salvaguarda de verificación (medicamento sin límites verificables) ────────
+
+SIN_LIMITE_IBUPROFENO = replace(
+    CONOCIMIENTO,
+    limites=tuple(li for li in CONOCIMIENTO.limites if li.principio_activo != "IBUPROFENO"),
+)
+
+
+def _sin_verificar(datos: DatosConsulta, *reglas: ReglaMotor) -> EvaluacionMotor:
+    return MotorClips(FabricaEntornoMotor(replace(SIN_LIMITE_IBUPROFENO, reglas=reglas))).evaluar(
+        datos
+    )
+
+
+def test_un_medicamento_sin_umbral_aplicable_eleva_a_advertir_y_lo_nombra() -> None:
+    evaluacion = _sin_verificar(consulta(("IBUPROFENO", 6, 8)))
+
+    assert (evaluacion.resolucion.nivel, evaluacion.resolucion.sin_regla) == (
+        Nivel.ADVERTIR, False,
+    )  # fmt: skip
+    assert evaluacion.resolucion.medicamentos_no_verificados == ("IBUPROFENO",)
+    assert evaluacion.hallazgos == ()
+    assert evaluacion.resolucion.subidas == (
+        Subida(4, None, Nivel.ADVERTIR, (), (), ("IBUPROFENO",)),
+    )
+
+
+def test_la_salvaguarda_de_verificacion_nunca_baja_el_nivel() -> None:
+    derivar = regla(Premisa(T.MEDICAMENTO, "IBUPROFENO", "="), nivel=Nivel.DERIVAR)
+
+    resolucion = _sin_verificar(consulta(("IBUPROFENO", 6, 8)), derivar).resolucion
+
+    assert resolucion.nivel is Nivel.DERIVAR
+    assert resolucion.medicamentos_no_verificados == ("IBUPROFENO",)
+    assert all(s.medicamentos_no_verificados == () for s in resolucion.subidas)
+
+
+def test_solo_el_medicamento_sin_verificar_se_nombra() -> None:
+    """Paracetamol sí tiene límite; ibuprofeno no. Solo ibuprofeno queda sin verificar."""
+    evaluacion = _sin_verificar(consulta(("PARACETAMOL", 1, 6), ("IBUPROFENO", 6, 8)))
+
+    assert evaluacion.resolucion.medicamentos_no_verificados == ("IBUPROFENO",)
+    assert evaluacion.resolucion.nivel is Nivel.ADVERTIR
+
+
+def test_el_orden_de_los_medicamentos_sin_verificar_es_el_declarado() -> None:
+    sin_ninguno = replace(CONOCIMIENTO, limites=())
+
+    evaluacion = MotorClips(FabricaEntornoMotor(sin_ninguno)).evaluar(
+        consulta(("IBUPROFENO", 6, 8), ("PARACETAMOL", 1, 6))
+    )
+
+    assert evaluacion.resolucion.medicamentos_no_verificados == ("IBUPROFENO", "PARACETAMOL")
+
+
+def test_la_salvaguarda_de_verificacion_convive_con_la_de_sintoma() -> None:
+    """Ibuprofeno sin límite y un síntoma no indicado: ambas salvaguardas, nivel ADVERTIR."""
+    evaluacion = _sin_verificar(consulta(("IBUPROFENO", 6, 8), sintomas=("CALAMBRES",)))
+
+    resolucion = evaluacion.resolucion
+    assert resolucion.nivel is Nivel.ADVERTIR
+    assert resolucion.sin_regla is False
+    assert resolucion.medicamentos_no_verificados == ("IBUPROFENO",)
+    assert resolucion.sintomas_no_cubiertos == ("CALAMBRES",)
+    (subida,) = resolucion.subidas
+    assert subida == Subida(4, None, Nivel.ADVERTIR, (), ("CALAMBRES",), ("IBUPROFENO",))

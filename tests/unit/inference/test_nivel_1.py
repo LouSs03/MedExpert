@@ -6,13 +6,14 @@ Presentaciones de prueba (las de la base): Paracetamol 1=500x1, 2=500x2, 3=1000x
 
 from decimal import Decimal
 
+import clips
 import pytest
 
 from domain.conocimiento import ConocimientoMotor, LimiteDosis
 from domain.evaluacion import Abstraccion
 from fakes.conocimiento import AINE, ANALGESICO, CONOCIMIENTO, consulta
 from infrastructure.inference.modulos_clips import MODULOS
-from infrastructure.inference.motor_clips import FabricaEntornoMotor, MotorClips
+from infrastructure.inference.motor_clips import FabricaEntornoMotor, MotorClips, _afirmar_consulta
 
 MOTOR = MotorClips(FabricaEntornoMotor(CONOCIMIENTO))
 
@@ -239,3 +240,119 @@ def test_cada_consulta_usa_un_entorno_distinto() -> None:
     fabrica = FabricaEntornoMotor(CONOCIMIENTO)
 
     assert fabrica.crear() is not fabrica.crear()
+
+
+# ── Por qué es ese el umbral ──────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "condiciones, umbral, bajaron",
+    [
+        ((), "3000", ()),
+        (("TERCERA_EDAD",), "2250", ("TERCERA_EDAD",)),
+        (("HIGADO_GRASO",), "2000", ("HIGADO_GRASO",)),
+        # Gana el más bajo: hepatotoxicidad (2000) y no la tercera edad (2250).
+        (("TERCERA_EDAD", "HEPATOTOXICIDAD"), "2000", ("HEPATOTOXICIDAD",)),
+        (("HEPATOTOXICIDAD", "HIGADO_GRASO"), "2000", ("HEPATOTOXICIDAD", "HIGADO_GRASO")),
+        (("EMBARAZO",), "3000", ()),
+    ],
+)
+def test_el_umbral_guarda_las_condiciones_que_lo_bajaron(
+    condiciones: tuple[str, ...], umbral: str, bajaron: tuple[str, ...]
+) -> None:
+    (paracetamol,) = _nivel_1(("PARACETAMOL", 1, 8), condiciones=condiciones).principios_activos
+
+    assert paracetamol.umbral_mg == Decimal(umbral)
+    assert paracetamol.condiciones_umbral == bajaron
+
+
+def test_si_un_contexto_iguala_al_general_no_lo_bajo() -> None:
+    igual = ConocimientoMotor(
+        CONOCIMIENTO.medicamentos,
+        (*CONOCIMIENTO.limites, LimiteDosis("IBUPROFENO", "TERCERA_EDAD", Decimal("1200"), None)),
+        CONOCIMIENTO.contextos,
+        CONOCIMIENTO.indicaciones,
+    )
+    motor = MotorClips(FabricaEntornoMotor(igual))
+
+    (ibuprofeno,) = motor.evaluar(
+        consulta(("IBUPROFENO", 6, 8), condiciones=("TERCERA_EDAD",))
+    ).abstraccion.principios_activos
+
+    assert (ibuprofeno.umbral_mg, ibuprofeno.condiciones_umbral) == (Decimal("1200"), ())
+
+
+# ── Verificación completa ─────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "tomas",
+    [
+        (("PARACETAMOL", 1, 6),),
+        (("PARACETAMOL", 3, 4), ("PANADOL", 4, 6)),  # aunque la dosis sea alta: se pudo comparar
+        (("IBUPROFENO", 8, 4), ("CETIRIZINA", 9, 24)),
+    ],
+)
+def test_verificacion_completa_con_umbral_e_intervalo_para_todos(
+    tomas: tuple[tuple[str, int, int], ...],
+) -> None:
+    assert _nivel_1(*tomas).verificacion_completa is True
+
+
+def test_sin_umbral_para_un_principio_activo_la_verificacion_no_esta_completa() -> None:
+    sin_ibuprofeno = ConocimientoMotor(
+        CONOCIMIENTO.medicamentos,
+        tuple(li for li in CONOCIMIENTO.limites if li.principio_activo != "IBUPROFENO"),
+        CONOCIMIENTO.contextos,
+        CONOCIMIENTO.indicaciones,
+    )
+    motor = MotorClips(FabricaEntornoMotor(sin_ibuprofeno))
+
+    assert motor.evaluar(consulta(("PARACETAMOL", 1, 6))).abstraccion.verificacion_completa
+    assert not motor.evaluar(
+        consulta(("PARACETAMOL", 1, 6), ("IBUPROFENO", 6, 8))
+    ).abstraccion.verificacion_completa
+
+
+def test_un_limite_solo_de_un_contexto_inactivo_no_basta() -> None:
+    """Una fila de limite_dosis que no aplica (contexto inactivo) no permite comparar la dosis."""
+    solo_contexto = ConocimientoMotor(
+        CONOCIMIENTO.medicamentos,
+        (
+            *(li for li in CONOCIMIENTO.limites if li.principio_activo != "IBUPROFENO"),
+            LimiteDosis("IBUPROFENO", "TERCERA_EDAD", Decimal("800"), None),
+        ),
+        CONOCIMIENTO.contextos,
+        CONOCIMIENTO.indicaciones,
+    )
+    motor = MotorClips(FabricaEntornoMotor(solo_contexto))
+
+    assert not motor.evaluar(consulta(("IBUPROFENO", 6, 8))).abstraccion.verificacion_completa
+    assert motor.evaluar(
+        consulta(("IBUPROFENO", 6, 8), condiciones=("TERCERA_EDAD",))
+    ).abstraccion.verificacion_completa
+
+
+def _activa_verificacion(intervalo: object) -> bool:
+    """¿Se activa NIVEL-1::verificacion-completa con ese intervalo en la presentación 1?
+
+    Se mira la agenda sin ejecutar: con un intervalo nil, las demás reglas del nivel 1 fallarían
+    al comparar, y la prueba pasaría por la razón equivocada.
+    """
+    entorno = FabricaEntornoMotor(CONOCIMIENTO).crear()
+    (presentacion,) = [
+        f for f in entorno.facts() if f.template.name == "presentacion" and f["id"] == 1
+    ]
+    presentacion.modify_slots(**{"intervalo-minimo": intervalo})
+    _afirmar_consulta(entorno, consulta(("PARACETAMOL", 1, 24)))
+    entorno.find_template("umbral").assert_fact(
+        **{"principio-activo": clips.Symbol("PARACETAMOL"), "mg": 3000.0}
+    )
+    entorno.eval("(set-current-module NIVEL-1)")
+    return any(a.name == "verificacion-completa" for a in entorno.activations())
+
+
+def test_una_presentacion_sin_intervalo_minimo_no_esta_verificada() -> None:
+    """La columna es NOT NULL en la base; se prueba la regla CLIPS quitando el valor del hecho."""
+    assert _activa_verificacion(6) is True
+    assert _activa_verificacion(clips.Symbol("nil")) is False

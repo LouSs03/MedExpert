@@ -1,4 +1,4 @@
-"""Traducción de las reglas de la base (v_reglas_motor) a defrule de los niveles 2, 3 y 4.
+"""Traducción de las reglas de la base (v_reglas_motor) a defrule de los niveles 2 a 5.
 
 Premisas del MISMO tipo → O; de tipos DISTINTOS → Y.
 
@@ -12,6 +12,13 @@ Disparo único. Las alternativas de CONDICION, TRATAMIENTO y SINTOMA van dentro 
 crearía una instanciación por coincidencia y el mensaje saldría repetido. Los conteos (duplicación)
 también van en exists: no son de un producto concreto.
 
+Nivel 5. Sus reglas corren cuando los niveles 2, 3 y 4 ya terminaron (pila de foco) y antes de
+resolver el nivel final: prioridad 30, o 25 si usan SIN_CONFLICTO, para que esa premisa vea
+también los hallazgos de las demás reglas del nivel 5. resolver-nivel tiene prioridad 20.
+VERIFICACION_COMPLETA lee el hecho que afirma el nivel 1; SIN_CONFLICTO exige que no haya ningún
+hallazgo ADVERTIR ni DERIVAR ni ninguna salvaguarda del sistema (por síntoma o por medicamento no
+verificado); los hallazgos ORIENTAR no son conflicto.
+
 Los códigos se validan antes de interpolarlos y los mensajes se escapan como cadenas CLIPS.
 """
 
@@ -24,6 +31,9 @@ from domain.regla_motor import Premisa, ReglaMotor, TipoPremisa
 PATRON_CODIGO = re.compile(r"^[A-Z][A-Z0-9_]*$")
 LIMITE_AUTOMEDICACION = "LIMITE_AUTOMEDICACION"
 INTERVALO_MINIMO = "INTERVALO_MINIMO"
+SALIENCIA_NIVEL_5 = 30
+SALIENCIA_SIN_CONFLICTO = 25
+"""Prioridades de las reglas de la base del nivel 5; resolver-nivel corre después, con 20."""
 
 T = TipoPremisa
 _SUJETOS = {T.MEDICAMENTO: ("?m", "medicamento"), T.PRINCIPIO_ACTIVO: ("?pa", "principio-activo"),
@@ -151,6 +161,18 @@ def _condiciones(regla: ReglaMotor) -> tuple[list[str], set[str]]:
         elif tipo is T.SIN_INDICACION:
             patrones.append("(sin-indicacion (medicamento ?m))")
             sujetos.add("?m")
+        elif tipo in (T.VERIFICACION_COMPLETA, T.SIN_CONFLICTO):
+            for p in premisas:
+                if (p.codigo, p.operador, p.valor, p.unidad) != (None, None, None, None):
+                    raise PremisaNoAdmitida(
+                        f"{regla.codigo}: {tipo.value} no admite código, operador ni valor."
+                    )
+            if tipo is T.VERIFICACION_COMPLETA:
+                patrones.append("(verificacion-completa)")
+            else:
+                patrones.append("(not (hallazgo (nivel ADVERTIR|DERIVAR)))")
+                patrones.append("(not (sintoma-no-cubierto))")
+                patrones.append("(not (medicamento-no-verificado))")
         else:  # pragma: no cover - todos los tipos del enum tienen traducción
             raise PremisaNoAdmitida(f"{regla.codigo}: tipo de premisa sin traducción {tipo}.")
 
@@ -183,6 +205,11 @@ def traducir(regla: ReglaMotor) -> str:
     for variable, slot in (("?m", "medicamento"), ("?pa", "principio-activo"), ("?f", "familia")):
         if variable in sujetos:
             slots.append(f"({slot} {variable})")
-    lineas = [f"(defrule {nombre_regla(regla)}", *(f"  {p}" for p in patrones), "  =>"]
+    lineas = [f"(defrule {nombre_regla(regla)}"]
+    if regla.nivel_motor == 5:
+        sin_conflicto = any(p.tipo is T.SIN_CONFLICTO for p in regla.premisas)
+        saliencia = SALIENCIA_SIN_CONFLICTO if sin_conflicto else SALIENCIA_NIVEL_5
+        lineas.append(f"  (declare (salience {saliencia}))")
+    lineas += [*(f"  {p}" for p in patrones), "  =>"]
     lineas.append(f"  (assert (hallazgo {' '.join(slots)})))")
     return "\n".join(lineas)

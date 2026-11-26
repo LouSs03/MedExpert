@@ -12,6 +12,7 @@ from domain.mensajes_sistema import (
     ConfiguracionSalvaguarda,
     MensajeSistema,
     mensaje_combinacion_no_cubierta,
+    mensaje_medicamento_no_verificado,
     mensaje_sintoma_no_cubierto,
 )
 
@@ -65,17 +66,30 @@ class AtenderConsulta:
     def _mensajes_sistema(
         self, datos: DatosConsulta, evaluacion: EvaluacionMotor
     ) -> tuple[MensajeSistema, ...]:
-        """FR-011 si ninguna regla se aplicó, y FR-020 por cada síntoma no cubierto.
+        """Mensajes del sistema: combinación no cubierta, verificación y cobertura por síntoma.
 
-        Sin regla salen los dos, en este orden: primero el de combinación no cubierta, para que
-        quede claro que no se evaluó nada; después la salvaguarda, que dice qué síntomas quedan
-        fuera de la base.
+        FR-011 si ninguna regla se aplicó, la salvaguarda de verificación por cada medicamento sin
+        límites verificables, y FR-020 por cada síntoma no cubierto.
+
+        Sin regla sale primero el de combinación no cubierta, para que quede claro que no se
+        evaluó nada; después, las salvaguardas: la de verificación (qué medicamento no se pudo
+        revisar) y la de cobertura (qué síntomas quedan fuera de la base). La de verificación y la
+        de combinación no coinciden nunca: si hay un medicamento sin verificar, el resultado no es
+        «sin regla».
         """
         resolucion = evaluacion.resolucion
         nombres = {s.codigo: s.nombre for s in datos.sintomas}
+        nombre_medicamento = {
+            t.medicamento.codigo: t.medicamento.nombre for t in datos.medicamentos
+        }
         medicamentos = [t.medicamento.nombre for t in datos.medicamentos]
         combinacion = (mensaje_combinacion_no_cubierta(),) if resolucion.sin_regla else ()
-        return combinacion + tuple(
+        verificacion = tuple(
+            mensaje_medicamento_no_verificado(codigo, nombre_medicamento[codigo], self._salvaguarda)
+            for codigo in resolucion.medicamentos_no_verificados
+        )
+        sintomas = tuple(
             mensaje_sintoma_no_cubierto(codigo, nombres[codigo], medicamentos, self._salvaguarda)
             for codigo in resolucion.sintomas_no_cubiertos
         )
+        return combinacion + verificacion + sintomas

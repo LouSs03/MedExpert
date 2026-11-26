@@ -7,6 +7,7 @@ from domain.mensajes_sistema import (
     TipoMensajeSistema,
     enumerar,
     mensaje_combinacion_no_cubierta,
+    mensaje_medicamento_no_verificado,
     mensaje_sintoma_no_cubierto,
 )
 
@@ -49,13 +50,31 @@ def test_sintoma_no_cubierto_con_varios_medicamentos() -> None:
     )
 
 
+def test_medicamento_no_verificado_texto_literal() -> None:
+    mensaje = mensaje_medicamento_no_verificado(
+        "SIN_LIMITE", "Producto sin límite", ConfiguracionSalvaguarda()
+    )
+
+    assert mensaje.tipo is TipoMensajeSistema.MEDICAMENTO_NO_VERIFICADO
+    assert mensaje.texto == (
+        "De Producto sin límite no se conocen todavía sus límites de dosis en la base de "
+        "conocimiento validada. Consulte a un médico o farmacéutico."
+    )
+    assert mensaje.medicamento == "SIN_LIMITE"
+    assert mensaje.sintoma is None
+
+
 @pytest.mark.parametrize("pendiente", [True, False])
 def test_salvaguarda_pendiente_de_aprobacion_configurable(pendiente: bool) -> None:
     mensaje = mensaje_sintoma_no_cubierto(
         "DIARREA", "Diarrea", ["Cetirizina"], ConfiguracionSalvaguarda(pendiente)
     )
+    verificacion = mensaje_medicamento_no_verificado(
+        "SIN_LIMITE", "Producto sin límite", ConfiguracionSalvaguarda(pendiente)
+    )
 
     assert mensaje.pendiente_aprobacion is pendiente
+    assert verificacion.pendiente_aprobacion is pendiente
 
 
 @pytest.mark.parametrize(

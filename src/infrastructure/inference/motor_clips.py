@@ -182,6 +182,10 @@ def _abstraccion(hechos: dict[str, list[Mapping[str, Any]]], datos: DatosConsult
     dosis_diaria = por_clave("dosis-diaria", "principio-activo", "mg")
     productos = por_clave("conteo-principio-activo", "codigo", "productos")
     umbrales = por_clave("umbral", "principio-activo", "mg")
+    bajaron = {
+        pa: {str(c) for c in condiciones}
+        for pa, condiciones in por_clave("umbral", "principio-activo", "condiciones").items()
+    }
     intervalos = por_clave("intervalo-aplicable", "principio-activo", "horas")
     principios = tuple(
         CalculoPrincipioActivo(
@@ -190,6 +194,9 @@ def _abstraccion(hechos: dict[str, list[Mapping[str, Any]]], datos: DatosConsult
             productos=int(productos[pa]),
             umbral_mg=_decimal(umbrales[pa]) if pa in umbrales else None,
             intervalo_minimo_horas=int(intervalos[pa]) if pa in intervalos else None,
+            condiciones_umbral=tuple(
+                c.codigo for c in datos.condiciones if c.codigo in bajaron.get(pa, set())
+            ),
         )
         for pa in dict.fromkeys(t.principio_activo for t in tomas)
     )
@@ -201,6 +208,7 @@ def _abstraccion(hechos: dict[str, list[Mapping[str, Any]]], datos: DatosConsult
         },
         contextos_activos=frozenset(codigos("contexto-activo", "contexto")),
         dias=datos.dias_tratamiento,
+        verificacion_completa="verificacion-completa" in hechos,
     )
 
 
@@ -216,6 +224,14 @@ def _resolucion(hechos: dict[str, list[Mapping[str, Any]]], datos: DatosConsulta
     hallazgos = hechos.get("hallazgo", [])
     no_cubiertos = {str(h["sintoma"]) for h in hechos.get("sintoma-no-cubierto", [])}
     sintomas = tuple(s.codigo for s in datos.sintomas if s.codigo in no_cubiertos)
+    no_verificados_hecho = {
+        str(h["medicamento"]) for h in hechos.get("medicamento-no-verificado", [])
+    }
+    medicamentos = tuple(
+        t.medicamento.codigo
+        for t in datos.medicamentos
+        if t.medicamento.codigo in no_verificados_hecho
+    )
     subidas = []
     for s in sorted(hechos.get("subida", []), key=lambda h: int(h["nivel-motor"])):
         hasta = Nivel(str(s["hasta"]))
@@ -226,9 +242,18 @@ def _resolucion(hechos: dict[str, list[Mapping[str, Any]]], datos: DatosConsulta
                 if int(h["nivel-motor"]) == int(s["nivel-motor"]) and str(h["nivel"]) == hasta.value
             }
         )
-        salvaguarda = sintomas if int(s["nivel-motor"]) == 4 and hasta is Nivel.ADVERTIR else ()
+        de_nivel_4 = int(s["nivel-motor"]) == 4 and hasta is Nivel.ADVERTIR
+        salvaguarda = sintomas if de_nivel_4 else ()
+        no_verificados = medicamentos if de_nivel_4 else ()
         subidas.append(
-            Subida(int(s["nivel-motor"]), _nivel(s["desde"]), hasta, tuple(reglas), salvaguarda)
+            Subida(
+                int(s["nivel-motor"]),
+                _nivel(s["desde"]),
+                hasta,
+                tuple(reglas),
+                salvaguarda,
+                no_verificados,
+            )
         )
     nivel = _nivel(resolucion["nivel"])
     assert nivel is not None
@@ -239,6 +264,7 @@ def _resolucion(hechos: dict[str, list[Mapping[str, Any]]], datos: DatosConsulta
         reglas_en_orden=tuple(int(h["regla-id"]) for h in orden),
         subidas=tuple(subidas),
         sintomas_no_cubiertos=sintomas,
+        medicamentos_no_verificados=medicamentos,
     )
 
 

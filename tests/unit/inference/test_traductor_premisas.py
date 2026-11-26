@@ -1,4 +1,4 @@
-"""Traducción de premisas a defrule (niveles 2, 3 y 4) con CLIPS real y reglas de prueba.
+"""Traducción de premisas a defrule (niveles 2 a 5) con CLIPS real y reglas de prueba.
 
 Las reglas de aquí son de prueba (códigos X*-*) con mensajes de prueba: la biblioteca de
 aceptación con las 33 reglas reales y su texto exacto va contra la base de pruebas.
@@ -79,7 +79,7 @@ def _total_disparos(r: ReglaMotor, datos: DatosConsulta, defrule: str | None = N
 # ── Ubicación y forma ─────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("nivel_motor", [2, 3, 4])
+@pytest.mark.parametrize("nivel_motor", [2, 3, 4, 5])
 def test_cada_regla_va_al_modulo_de_su_nivel(nivel_motor: int) -> None:
     r = regla(P(T.MEDICAMENTO, "CETIRIZINA"), nivel_motor=nivel_motor)
 
@@ -87,10 +87,115 @@ def test_cada_regla_va_al_modulo_de_su_nivel(nivel_motor: int) -> None:
     assert traducir(r).startswith(f"(defrule NIVEL-{nivel_motor}::")
 
 
-@pytest.mark.parametrize("nivel_motor", [1, 5, 0, 6])
-def test_los_niveles_1_y_5_no_tienen_reglas_de_la_base(nivel_motor: int) -> None:
-    with pytest.raises(ValueError, match="solo los niveles 2, 3 y 4"):
+@pytest.mark.parametrize("nivel_motor", [1, 0, 6])
+def test_el_nivel_1_no_tiene_reglas_de_la_base(nivel_motor: int) -> None:
+    with pytest.raises(ValueError, match="solo los niveles 2 a 5"):
         regla(P(T.MEDICAMENTO, "CETIRIZINA"), nivel_motor=nivel_motor)
+
+
+# ── Nivel 5: VERIFICACION_COMPLETA y SIN_CONFLICTO ────────────────────────────
+
+
+def _n5(*premisas: Premisa) -> ReglaMotor:
+    return regla(*premisas, nivel_motor=5, nivel=Nivel.ORIENTAR)
+
+
+VERIFICADA = P(T.VERIFICACION_COMPLETA, op=None)
+SIN_CONFLICTO = P(T.SIN_CONFLICTO, op=None)
+
+
+@pytest.mark.parametrize("tipo", [T.VERIFICACION_COMPLETA, T.SIN_CONFLICTO])
+@pytest.mark.parametrize("nivel_motor", [2, 3, 4])
+def test_las_premisas_de_resolucion_solo_van_en_el_nivel_5(tipo: T, nivel_motor: int) -> None:
+    with pytest.raises(ValueError, match="solo se evalúan en el nivel 5"):
+        regla(P(tipo, op=None), nivel_motor=nivel_motor)
+
+
+@pytest.mark.parametrize(
+    "premisa",
+    [
+        P(T.VERIFICACION_COMPLETA, "GENERAL", None),
+        P(T.SIN_CONFLICTO, None, "="),
+        P(T.SIN_CONFLICTO, None, ">", "1"),
+    ],
+)
+def test_las_premisas_de_resolucion_no_admiten_codigo_operador_ni_valor(premisa: Premisa) -> None:
+    with pytest.raises(PremisaNoAdmitida, match="no admite código, operador ni valor"):
+        traducir(_n5(premisa))
+
+
+def test_la_regla_del_nivel_5_corre_antes_de_resolver_el_nivel() -> None:
+    assert "(declare (salience 30))" in traducir(_n5(VERIFICADA))
+    assert "(declare (salience 25))" in traducir(_n5(VERIFICADA, SIN_CONFLICTO))
+    assert "salience" not in traducir(regla(P(T.MEDICAMENTO, "CETIRIZINA")))
+
+
+def test_verificacion_completa_se_dispara_sola_sin_conflicto() -> None:
+    r = _n5(VERIFICADA, SIN_CONFLICTO)
+
+    dos = consulta(("PARACETAMOL", 1, 6), ("CETIRIZINA", 9, 24))
+    control = regla(P(T.MEDICAMENTO, "IBUPROFENO"))  # no se dispara: mide el resto del motor
+
+    assert _codigos(r, consulta(("PARACETAMOL", 1, 6))) == {r.codigo: ()}  # hallazgo general
+    # Una sola vez aunque haya dos medicamentos: no tiene sujeto.
+    assert _total_disparos(r, dos) - _total_disparos(control, dos) == 1
+
+
+def test_sin_conflicto_no_cuenta_los_hallazgos_orientar() -> None:
+    orientar = regla(P(T.MEDICAMENTO, "CETIRIZINA"), nivel=Nivel.ORIENTAR)
+    n5 = _n5(VERIFICADA, SIN_CONFLICTO)
+
+    codigos = dict(_motor(orientar, n5).evaluar(consulta(("CETIRIZINA", 9, 24))).reglas_aplicadas())
+
+    assert set(codigos) == {orientar.codigo, n5.codigo}
+
+
+@pytest.mark.parametrize("nivel", [Nivel.ADVERTIR, Nivel.DERIVAR])
+def test_un_hallazgo_advertir_o_derivar_es_conflicto(nivel: Nivel) -> None:
+    otra = regla(P(T.MEDICAMENTO, "CETIRIZINA"), nivel=nivel)
+    n5 = _n5(VERIFICADA, SIN_CONFLICTO)
+
+    codigos = dict(_motor(otra, n5).evaluar(consulta(("CETIRIZINA", 9, 24))).reglas_aplicadas())
+
+    assert set(codigos) == {otra.codigo}
+
+
+def test_la_salvaguarda_por_sintoma_es_conflicto() -> None:
+    n5 = _n5(VERIFICADA, SIN_CONFLICTO)
+
+    assert not _dispara(n5, consulta(("PARACETAMOL", 1, 6), sintomas=("CALAMBRES",)))
+    assert _dispara(n5, consulta(("PARACETAMOL", 1, 6), sintomas=("DOLOR_CABEZA",)))
+
+
+def test_sin_conflicto_ve_los_hallazgos_de_las_demas_reglas_del_nivel_5() -> None:
+    advertir = regla(P(T.MEDICAMENTO, "CETIRIZINA"), nivel_motor=5, nivel=Nivel.ADVERTIR)
+    n5 = _n5(VERIFICADA, SIN_CONFLICTO)
+
+    codigos = dict(_motor(n5, advertir).evaluar(consulta(("CETIRIZINA", 9, 24))).reglas_aplicadas())
+
+    assert set(codigos) == {advertir.codigo}
+
+
+def test_sin_umbral_aplicable_no_se_verifica_y_n5_01_no_se_dispara() -> None:
+    """Un medicamento sin umbral aplicable rompe VERIFICACION_COMPLETA, así que N5-01 no orienta;
+    la salvaguarda de verificación (regla del sistema) lo nombra y eleva a ADVERTIR."""
+    sin_limite = replace(
+        CONOCIMIENTO,
+        limites=tuple(li for li in CONOCIMIENTO.limites if li.principio_activo != "IBUPROFENO"),
+    )
+    n5 = _n5(VERIFICADA, SIN_CONFLICTO)
+    motor = _motor(n5, base=sin_limite)
+
+    solo = motor.evaluar(consulta(("IBUPROFENO", 6, 8)))
+    con_otro = motor.evaluar(consulta(("PARACETAMOL", 1, 6), ("IBUPROFENO", 6, 8)))
+
+    for evaluacion in (solo, con_otro):
+        assert evaluacion.abstraccion.verificacion_completa is False
+        assert evaluacion.hallazgos == ()  # N5-01 no es hallazgo porque no se dispara
+        assert evaluacion.resolucion.medicamentos_no_verificados == ("IBUPROFENO",)
+        assert (evaluacion.resolucion.nivel, evaluacion.resolucion.sin_regla) == (
+            Nivel.ADVERTIR, False,
+        )  # fmt: skip
 
 
 def test_el_hallazgo_lleva_codigo_nivel_especificidad_y_mensajes() -> None:

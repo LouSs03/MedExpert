@@ -17,6 +17,10 @@ PLANTILLA_SINTOMA_NO_CUBIERTO = (
     "«{sintoma}» no tiene orientación específica con {medicamento} en la base de conocimiento "
     "validada. Consulte a un médico o farmacéutico."
 )
+PLANTILLA_MEDICAMENTO_NO_VERIFICADO = (
+    "De {medicamento} no se conocen todavía sus límites de dosis en la base de conocimiento "
+    "validada. Consulte a un médico o farmacéutico."
+)
 
 
 def enumerar(nombres: Sequence[str]) -> str:
@@ -33,6 +37,7 @@ class TipoMensajeSistema(Enum):
 
     COMBINACION_NO_CUBIERTA = "COMBINACION_NO_CUBIERTA"
     SINTOMA_NO_CUBIERTO = "SINTOMA_NO_CUBIERTO"
+    MEDICAMENTO_NO_VERIFICADO = "MEDICAMENTO_NO_VERIFICADO"
 
 
 @dataclass(frozen=True)
@@ -51,6 +56,8 @@ class MensajeSistema:
     pendiente_aprobacion: bool
     sintoma: str | None = None
     """Código del síntoma al que se refiere (salvaguarda de cobertura)."""
+    medicamento: str | None = None
+    """Código del medicamento al que se refiere (salvaguarda de verificación)."""
 
 
 def mensaje_combinacion_no_cubierta() -> MensajeSistema:
@@ -79,4 +86,23 @@ def mensaje_sintoma_no_cubierto(
         ),
         pendiente_aprobacion=configuracion.pendiente_aprobacion,
         sintoma=codigo,
+    )
+
+
+def mensaje_medicamento_no_verificado(
+    codigo: str,
+    medicamento: str,
+    configuracion: ConfiguracionSalvaguarda,
+) -> MensajeSistema:
+    """Salvaguarda de verificación de un medicamento sin límites de dosis verificables.
+
+    Un medicamento sin un máximo diario aplicable o sin el intervalo mínimo de su presentación: no
+    se da una orientación tranquilizadora sobre él. `medicamento` es el nombre visible; `codigo`,
+    el del producto.
+    """
+    return MensajeSistema(
+        tipo=TipoMensajeSistema.MEDICAMENTO_NO_VERIFICADO,
+        texto=PLANTILLA_MEDICAMENTO_NO_VERIFICADO.format(medicamento=medicamento),
+        pendiente_aprobacion=configuracion.pendiente_aprobacion,
+        medicamento=codigo,
     )
