@@ -48,7 +48,10 @@ GENERALES = {
     "CONTEO_PRINCIPIO_ACTIVO",
     "CONTEO_FAMILIA",
 }
-CONOCIDOS = SUJETO | GENERALES
+RESOLUCION = {"VERIFICACION_COMPLETA", "SIN_CONFLICTO"}
+"""Premisas del nivel 5: la verificación del conocimiento y la ausencia de conflicto."""
+CONFLICTO = {"ADVERTIR", "DERIVAR"}
+CONOCIDOS = SUJETO | GENERALES | RESOLUCION
 """Tipos de premisa con semántica escrita en el oráculo. Uno nuevo debe definirse aquí antes de
 que la prueba lo acepte: el oráculo nunca evalúa a ciegas una premisa que no conoce."""
 
@@ -206,6 +209,7 @@ class Esperado:
     reglas: dict[str, frozenset[str]]  # código → medicamentos afectados (vacío: general)
     orden: list[str]
     sintomas_no_cubiertos: frozenset[str]
+    medicamentos_no_verificados: frozenset[str]
     dosis: dict[str, Decimal]
     umbrales: dict[str, Decimal | None]
 
@@ -253,14 +257,36 @@ def oraculo(ref: Referencia, caso: dict[str, Any]) -> Esperado:
             (m, s) in ref.indicaciones for s in sintomas
         )
 
-    # Niveles 2 a 4: mismo tipo → O, tipos distintos → Y.
+    # Niveles 2 a 5: mismo tipo → O, tipos distintos → Y.
     def comparar(p: dict[str, Any], a: Any, b: Any) -> bool:
         return b is not None and OPERADOR[p["operador"]](a, b)
 
     def valor(p: dict[str, Any]) -> Decimal | None:
         return None if p["valor"] is None else Decimal(str(p["valor"]))
 
+    # Salvaguarda de verificación: un producto sin umbral aplicable (no se pudo comparar la dosis)
+    # o sin intervalo mínimo en su presentación (no se pudo comparar la frecuencia). En orden
+    # declarado. VERIFICACION_COMPLETA es verdadera cuando no hay ninguno.
+    no_verificados = tuple(
+        m for m in producto if umbral[producto[m]["pa"]] is None or producto[m]["intervalo"] is None
+    )
+    no_cubiertos = frozenset(
+        s for s in sintomas if not any((m, s) in ref.indicaciones for m in producto)
+    )
+    por_codigo = {r["codigo"]: r for r in ref.reglas}
+    disparadas: dict[str, frozenset[str]] = {}
+
     def cumple_general(tipo: str, ps: list[dict[str, Any]]) -> bool:
+        if tipo == "VERIFICACION_COMPLETA":
+            return not no_verificados
+        if tipo == "SIN_CONFLICTO":
+            # Ningún hallazgo ADVERTIR ni DERIVAR, ni salvaguarda del sistema (las dos son
+            # ADVERTIR). Los hallazgos ORIENTAR no cuentan.
+            return (
+                not no_cubiertos
+                and not no_verificados
+                and not any(por_codigo[c]["nivel_resultado"] in CONFLICTO for c in disparadas)
+            )
         if tipo == "CONDICION":
             return any(p["codigo"] in condiciones for p in ps)
         if tipo == "TRATAMIENTO":
@@ -301,8 +327,11 @@ def oraculo(ref: Referencia, caso: dict[str, Any]) -> Esperado:
             for x in ps
         )
 
-    disparadas: dict[str, frozenset[str]] = {}
-    for regla in ref.reglas:
+    # SIN_CONFLICTO se evalúa al final, con los hallazgos de todas las demás reglas ya decididos.
+    def tiene_sin_conflicto(regla: dict[str, Any]) -> bool:
+        return any(p["tipo"] == "SIN_CONFLICTO" for p in regla["premisas"])
+
+    for regla in sorted(ref.reglas, key=tiene_sin_conflicto):
         por_tipo: dict[str, list[dict[str, Any]]] = {}
         for p in regla["premisas"]:
             por_tipo.setdefault(p["tipo"], []).append(p)
@@ -324,15 +353,15 @@ def oraculo(ref: Referencia, caso: dict[str, Any]) -> Esperado:
         if afectados:
             disparadas[regla["codigo"]] = afectados
 
-    # Nivel 4 (salvaguarda) y nivel 5.
-    por_codigo = {r["codigo"]: r for r in ref.reglas}
-    no_cubiertos = frozenset(
-        s for s in sintomas if not any((m, s) in ref.indicaciones for m in producto)
-    )
-    if not disparadas:  # sin regla: DERIVAR, y los síntomas sin orientación se nombran igual
-        return Esperado("DERIVAR", True, {}, [], no_cubiertos, dosis, umbral)
-    severidad = max(SEVERIDAD[por_codigo[c]["nivel_resultado"]] for c in disparadas)
-    if no_cubiertos:
+    # Nivel 5: resolución.
+    no_verif = frozenset(no_verificados)
+    if not disparadas and not no_verificados:
+        # Sin regla: DERIVAR; los síntomas sin orientación se nombran igual.
+        return Esperado("DERIVAR", True, {}, [], no_cubiertos, frozenset(), dosis, umbral)
+    severidad = max((SEVERIDAD[por_codigo[c]["nivel_resultado"]] for c in disparadas), default=0)
+    if no_cubiertos:  # salvaguarda de cobertura (ADVERTIR)
+        severidad = max(severidad, SEVERIDAD["ADVERTIR"])
+    if no_verificados:  # salvaguarda de verificación (ADVERTIR): no hay «sin regla»
         severidad = max(severidad, SEVERIDAD["ADVERTIR"])
     orden = sorted(
         disparadas,
@@ -340,7 +369,9 @@ def oraculo(ref: Referencia, caso: dict[str, Any]) -> Esperado:
             -SEVERIDAD[por_codigo[c]["nivel_resultado"]], -por_codigo[c]["especificidad"], c,
         ),
     )  # fmt: skip
-    return Esperado(NIVEL_DE[severidad], False, disparadas, orden, no_cubiertos, dosis, umbral)
+    return Esperado(
+        NIVEL_DE[severidad], False, disparadas, orden, no_cubiertos, no_verif, dosis, umbral
+    )
 
 
 # ── La prueba ─────────────────────────────────────────────────────────────────────────────────
@@ -354,6 +385,7 @@ def _observado(evaluacion: EvaluacionMotor, ids: dict[int, str]) -> Esperado:
         reglas={c: frozenset(meds) for c, meds in evaluacion.reglas_aplicadas()},
         orden=[ids[i] for i in resolucion.reglas_en_orden],
         sintomas_no_cubiertos=frozenset(resolucion.sintomas_no_cubiertos),
+        medicamentos_no_verificados=frozenset(resolucion.medicamentos_no_verificados),
         dosis={p.codigo: p.mg_al_dia for p in evaluacion.abstraccion.principios_activos},
         umbrales={p.codigo: p.umbral_mg for p in evaluacion.abstraccion.principios_activos},
     )
@@ -451,7 +483,9 @@ def test_todos_los_pares_coinciden_con_el_oraculo(
         "  Niveles: "
         + ", ".join(f"{n} {c}" for n, c in sorted(niveles.items(), key=lambda x: -x[1]))
         + f"; sin regla {sum(e.sin_regla for e in esperados)}"
-        + f"; con salvaguarda {sum(1 for e in esperados if e.sintomas_no_cubiertos)}"
+        + f"; con salvaguarda de síntoma {sum(1 for e in esperados if e.sintomas_no_cubiertos)}"
+        + "; con salvaguarda de verificación "
+        + f"{sum(1 for e in esperados if e.medicamentos_no_verificados)}"
     )
     informe(f"  Reglas ejercitadas: {len(ejercitadas)} de {len(ref.reglas)}")
     informe(f"  Discrepancias con el oráculo: {len(discrepancias)}")

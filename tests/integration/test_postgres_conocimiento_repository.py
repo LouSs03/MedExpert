@@ -55,6 +55,13 @@ def test_el_conocimiento_coincide_con_las_tablas(
     )
     presentaciones = {p.id for m in conocimiento.medicamentos for p in m.presentaciones}
     assert presentaciones == {f[0] for f in _filas(engine_pruebas, "select id from presentacion")}
+    assert [(i.medicamento, i.orden, i.texto, i.fuente) for i in conocimiento.informacion] == (
+        _filas(
+            engine_pruebas,
+            "select m.codigo, i.orden, i.texto, i.fuente from medicamento_informacion i "
+            "join medicamento m on m.id = i.medicamento_id order by i.medicamento_id, i.orden",
+        )
+    )
 
 
 def test_composicion_con_el_conocimiento_real(
@@ -97,7 +104,7 @@ def test_composicion_con_el_conocimiento_real(
     assert paracetamol.productos == 2
 
 
-def test_las_33_reglas_con_sus_premisas_y_mensajes(
+def test_las_34_reglas_con_sus_premisas_y_mensajes(
     engine_pruebas: Engine, conocimiento: ConocimientoMotor
 ) -> None:
     filas = _filas(
@@ -108,14 +115,14 @@ def test_las_33_reglas_con_sus_premisas_y_mensajes(
         "from regla r where r.estado = 'aprobada' order by r.codigo",
     )
 
-    assert len(conocimiento.reglas) == 33
+    assert len(conocimiento.reglas) == 34
     assert sorted(
         (r.id, r.codigo, r.nivel_motor, r.nivel.value, len(r.premisas), len(r.mensajes))
         for r in conocimiento.reglas
     ) == sorted(filas)
 
 
-def test_las_33_reglas_se_traducen_en_el_modulo_de_su_nivel(
+def test_las_34_reglas_se_traducen_en_el_modulo_de_su_nivel(
     conocimiento: ConocimientoMotor,
 ) -> None:
     entorno = FabricaEntornoMotor(conocimiento).crear()
@@ -126,22 +133,26 @@ def test_las_33_reglas_se_traducen_en_el_modulo_de_su_nivel(
 
     esperadas = {
         nivel: sorted(f"{r.codigo}-v{r.version}" for r in conocimiento.reglas if r.nivel_motor == n)
-        for n, nivel in ((2, "NIVEL-2"), (3, "NIVEL-3"), (4, "NIVEL-4"))
+        for n, nivel in ((2, "NIVEL-2"), (3, "NIVEL-3"), (4, "NIVEL-4"), (5, "NIVEL-5"))
     }
-    # NIVEL-4 tiene además la salvaguarda de cobertura por síntoma, que es del sistema.
-    esperadas["NIVEL-4"] = sorted([*esperadas["NIVEL-4"], "salvaguarda-sintoma-no-cubierto"])
+    assert esperadas["NIVEL-5"] == ["N5-01-v1"]
+    reglas_sistema_4 = ["salvaguarda-medicamento-no-verificado", "salvaguarda-sintoma-no-cubierto"]
+    # NIVEL-4 tiene además las dos salvaguardas del sistema (cobertura por síntoma y verificación
+    # por medicamento); NIVEL-5, las reglas del sistema que resuelven el nivel final.
+    esperadas["NIVEL-4"] = sorted([*esperadas["NIVEL-4"], *reglas_sistema_4])
+    esperadas["NIVEL-5"] = sorted(
+        [*esperadas["NIVEL-5"], "explicar-subidas", "ordenar-hallazgos", "resolver-nivel"]
+    )
     assert {k: por_modulo[k] for k in esperadas} == esperadas
     assert (
         len(esperadas["NIVEL-2"]),
         len(esperadas["NIVEL-3"]),
-        len(esperadas["NIVEL-4"]) - 1,
+        len(esperadas["NIVEL-4"]) - len(reglas_sistema_4),
     ) == (
         23,
         6,
         4,
     )
-    # NIVEL-5 solo tiene las reglas del sistema (resolución), ninguna de la base.
-    assert por_modulo["NIVEL-5"] == ["explicar-subidas", "ordenar-hallazgos", "resolver-nivel"]
 
 
 def test_composicion_hallazgos_de_las_reglas_reales(
@@ -230,7 +241,7 @@ def test_una_version_2_pendiente_no_reemplaza_a_la_aprobada(sesion_rollback: Ses
 
     n2_16 = next(r for r in reglas if r.codigo == "N2-16")
     assert n2_16.version == 1
-    assert len(reglas) == 33
+    assert len(reglas) == 34
 
 
 def test_una_version_2_aprobada_reemplaza_a_la_1_con_sus_mensajes_en_orden(
@@ -245,4 +256,4 @@ def test_una_version_2_aprobada_reemplaza_a_la_1_con_sus_mensajes_en_orden(
     n2_16 = next(r for r in reglas if r.codigo == "N2-16")
     assert (n2_16.version, n2_16.id, n2_16.nivel.value) == (2, nuevo_id, "ADVERTIR")
     assert n2_16.mensajes == ("Primer mensaje de prueba.", "Segundo mensaje de prueba.")
-    assert len(reglas) == 33
+    assert len(reglas) == 34

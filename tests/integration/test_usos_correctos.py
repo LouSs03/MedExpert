@@ -1,11 +1,10 @@
 """Recorrido de todos los usos correctos con un solo medicamento (lenta, de medición).
 
-Mide el hueco conocido de la base de conocimiento (docs/motor-cinco-niveles.md): sin reglas de
-orientación para un uso correcto, la mayoría termina en «Derivar al médico» sin regla. Reporta
-cuántos usos correctos terminan así y el desglose por producto, para comparar la misma prueba
-antes y después de agregar reglas.
+Mide cuántos usos correctos terminan en «Derivar al médico» sin regla, y el desglose por
+producto, para comparar la misma prueba antes y después de cambiar la base de conocimiento
+(docs/motor-cinco-niveles.md). Con las 33 reglas del 24/11/2026 eran 264 de 270; con N5-01, 0.
 
-No exige un número: ese número debe cambiar cuando el médico apruebe las reglas que faltan. Sí
+No exige un número: ese número cambia cuando el médico aprueba o modifica reglas. Sí
 exige que la definición de «uso correcto» sea coherente: ninguno debe disparar reglas de dosis,
 frecuencia o duración, ni la salvaguarda por síntoma.
 

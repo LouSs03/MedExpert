@@ -1,4 +1,4 @@
-"""Biblioteca de aceptación de las 33 reglas con el motor de cinco niveles (base de pruebas).
+"""Biblioteca de aceptación de las 34 reglas con el motor de cinco niveles (base de pruebas).
 
 Red de regresión (Principio VIII; Buchanan y Shortliffe, 1984): cada regla validada por el
 médico tiene un caso con el conjunto mínimo de hechos que la dispara, su nivel y su texto
@@ -31,8 +31,10 @@ BIBLIOTECA: dict[str, Any] = yaml.safe_load(
     (Path(__file__).parent / "casos_motor.yaml").read_text(encoding="utf-8")
 )
 CASOS: list[dict[str, Any]] = BIBLIOTECA["casos"]
-NO_CUBIERTOS: list[dict[str, Any]] = BIBLIOTECA["no_cubiertos"]
+NO_VERIFICADOS: list[dict[str, Any]] = BIBLIOTECA["no_verificados"]
+VERIFICADOS: list[dict[str, Any]] = BIBLIOTECA["verificados"]
 SEGUNDO_AINE = "SEGUNDO_AINE_PRUEBA"
+SIN_LIMITE = "SIN_LIMITE_PRUEBA"
 
 
 @pytest.fixture(scope="module")
@@ -98,8 +100,39 @@ def _agregar_segundo_aine(sesion: Session) -> None:
     )
 
 
-def test_la_biblioteca_cubre_las_33_reglas(conocimiento: ConocimientoMotor) -> None:
-    assert len(CASOS) == 33
+def _agregar_principio_activo_sin_limite(sesion: Session) -> None:
+    """Un producto cuyo principio activo no tiene ninguna fila en limite_dosis, de una familia
+    propia (ninguna regla lo nombra) e indicado para el dolor de cabeza: no hay conflicto, pero el
+    nivel 3 no puede comparar la dosis. Se deshace al terminar la prueba."""
+    sesion.execute(
+        text(
+            """
+            with pa as (
+              insert into principio_activo (codigo, nombre)
+              values ('PA_SIN_LIMITE_PRUEBA', 'Principio activo de prueba sin límite')
+              returning id
+            ), fam as (
+              insert into familia (codigo, nombre)
+              values ('FAMILIA_SIN_LIMITE_PRUEBA', 'Familia de prueba') returning id
+            ), med as (
+              insert into medicamento (codigo, nombre, principio_activo_id, familia_id)
+              select :codigo, 'Producto de prueba sin límite', pa.id, fam.id from pa, fam
+              returning id
+            ), pres as (
+              insert into presentacion (medicamento_id, mg, unidades_por_toma,
+                                        intervalo_minimo_horas)
+              select id, 100, 1, 8 from med returning medicamento_id
+            )
+            insert into indicacion (medicamento_id, sintoma_id)
+            select pres.medicamento_id, s.id from pres, sintoma s where s.codigo = 'DOLOR_CABEZA'
+            """
+        ),
+        {"codigo": SIN_LIMITE},
+    )
+
+
+def test_la_biblioteca_cubre_las_34_reglas(conocimiento: ConocimientoMotor) -> None:
+    assert len(CASOS) == 34
     assert sorted(c["codigo"] for c in CASOS) == sorted(r.codigo for r in conocimiento.reglas)
 
 
@@ -140,8 +173,40 @@ def test_caso_de_aceptacion(
     assert vigentes == caso["mensajes"]
 
 
-@pytest.mark.parametrize("caso", NO_CUBIERTOS, ids=[c["id"] for c in NO_CUBIERTOS])
-def test_combinacion_no_cubierta_deriva(
+@pytest.mark.parametrize("caso", NO_VERIFICADOS, ids=[c["id"] for c in NO_VERIFICADOS])
+def test_principio_activo_sin_limite_advierte_sin_verificar(
+    caso: dict[str, Any], sesion_rollback: Session
+) -> None:
+    """Un principio activo sin fila en limite_dosis NO orienta aunque no haya conflictos: la
+    salvaguarda de verificación lo nombra y eleva a ADVERTIR (criterio de seguridad del sistema)."""
+    _agregar_principio_activo_sin_limite(sesion_rollback)
+    conexion = sesion_rollback.connection()
+    conocimiento = PostgresConocimientoRepository(conexion).obtener_conocimiento()
+    catalogo = PostgresCatalogoRepository(conexion).obtener_catalogo()
+    motor = MotorClips(FabricaEntornoMotor(conocimiento))
+
+    resultado = AtenderConsulta(motor, RegistroConsultaEnMemoria()).ejecutar(
+        datos_de(caso, catalogo)
+    )
+
+    evaluacion = resultado.evaluacion
+    assert evaluacion.abstraccion.verificacion_completa is False
+    assert evaluacion.resolucion.sintomas_no_cubiertos == ()  # el síntoma sí está indicado
+    assert evaluacion.resolucion.medicamentos_no_verificados == (SIN_LIMITE,)
+    assert (evaluacion.resolucion.nivel, evaluacion.resolucion.sin_regla) == (
+        Nivel.ADVERTIR,
+        False,
+    )
+    assert evaluacion.hallazgos == ()  # ninguna regla de la base ni N5-01
+    assert [m.texto for m in resultado.mensajes_sistema] == [
+        "De Producto de prueba sin límite no se conocen todavía sus límites de dosis en la base "
+        "de conocimiento validada. Consulte a un médico o farmacéutico."
+    ]
+    assert resultado.mensajes_sistema[0].pendiente_aprobacion is True
+
+
+@pytest.mark.parametrize("caso", VERIFICADOS, ids=[c["id"] for c in VERIFICADOS])
+def test_uso_correcto_verificado_orienta_solo_con_n5_01(
     caso: dict[str, Any], conocimiento: ConocimientoMotor, catalogo: Catalogo
 ) -> None:
     motor = MotorClips(FabricaEntornoMotor(conocimiento))
@@ -149,10 +214,72 @@ def test_combinacion_no_cubierta_deriva(
         datos_de(caso, catalogo)
     )
 
-    resolucion = resultado.evaluacion.resolucion
-    assert (resolucion.nivel, resolucion.sin_regla) == (Nivel.DERIVAR, True)
-    assert resultado.evaluacion.hallazgos == ()
-    assert [m.texto for m in resultado.mensajes_sistema] == [TEXTO_COMBINACION_NO_CUBIERTA]
+    evaluacion = resultado.evaluacion
+    assert (evaluacion.resolucion.nivel, evaluacion.resolucion.sin_regla) == (
+        Nivel.ORIENTAR, False,
+    )  # fmt: skip
+    assert [(h.codigo, h.medicamento) for h in evaluacion.hallazgos] == [("N5-01", None)]
+    assert resultado.mensajes_sistema == ()
+
+
+def test_caso_benigno_orienta_con_n5_01(
+    conocimiento: ConocimientoMotor, catalogo: Catalogo
+) -> None:
+    """Paracetamol 500 mg, una tableta cada 6 horas, dolor de cabeza, 1 día, sin condiciones."""
+    caso = {
+        "medicamentos": [["PARACETAMOL", 500, 1, 6]],
+        "dias": 1,
+        "condiciones": [],
+        "sintomas": ["DOLOR_CABEZA"],
+        "tratamientos": [],
+    }
+
+    evaluacion = _evaluar(conocimiento, datos_de(caso, catalogo))
+
+    assert evaluacion.abstraccion.verificacion_completa is True
+    assert (evaluacion.resolucion.nivel, evaluacion.resolucion.sin_regla) == (
+        Nivel.ORIENTAR, False,
+    )  # fmt: skip
+    assert [h.codigo for h in evaluacion.hallazgos] == ["N5-01"]
+    assert [(s.nivel_motor, s.desde, s.hasta, s.reglas) for s in evaluacion.resolucion.subidas] == [
+        (5, None, Nivel.ORIENTAR, ("N5-01",))
+    ]
+
+
+def test_cetirizina_muestra_n2_16_y_n5_01_juntas(
+    conocimiento: ConocimientoMotor, catalogo: Catalogo
+) -> None:
+    """N2-16 (somnolencia) es ORIENTAR: no es conflicto y convive con N5-01."""
+    caso = {
+        "medicamentos": [["CETIRIZINA", 10, 1, 24]],
+        "dias": 1,
+        "condiciones": [],
+        "sintomas": ["CONGESTION"],
+        "tratamientos": [],
+    }
+
+    evaluacion = _evaluar(conocimiento, datos_de(caso, catalogo))
+
+    assert evaluacion.resolucion.nivel is Nivel.ORIENTAR
+    assert sorted(h.codigo for h in evaluacion.hallazgos) == ["N2-16", "N5-01"]
+
+
+def test_con_un_conflicto_n5_01_no_se_dispara(
+    conocimiento: ConocimientoMotor, catalogo: Catalogo
+) -> None:
+    """Ibuprofeno con hipertensión: N2-03 (ADVERTIR) es conflicto."""
+    caso = {
+        "medicamentos": [["IBUPROFENO", 400, 1, 8]],
+        "dias": 1,
+        "condiciones": ["HIPERTENSION"],
+        "sintomas": ["DOLOR_CABEZA"],
+        "tratamientos": [],
+    }
+
+    evaluacion = _evaluar(conocimiento, datos_de(caso, catalogo))
+
+    assert evaluacion.resolucion.nivel is Nivel.ADVERTIR
+    assert [h.codigo for h in evaluacion.hallazgos] == ["N2-03"]
 
 
 def test_composicion_tercera_edad_deriva(

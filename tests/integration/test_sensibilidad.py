@@ -1,13 +1,14 @@
 """Análisis de sensibilidad: la prueba por pares detecta motores rotos a propósito (lenta).
 
-Una prueba solo vale si detecta errores. Se rompe el motor de cuatro maneras, una en cada parte
-(reglas de la base, cálculo del nivel 1, comparación de la frecuencia y reglas del sistema), y se
-evalúan los mismos casos por pares contra el mismo oráculo. El motor correcto debe dar 0
-discrepancias y cada motor roto, al menos una.
+Una prueba solo vale si detecta errores. Se rompe el motor de seis maneras, cubriendo cada parte
+(reglas de la base, cálculo del nivel 1, comparación de la frecuencia, reglas del sistema y la
+semántica de N5-01), y se evalúan los mismos casos por pares contra el mismo oráculo. El motor
+correcto debe dar 0 discrepancias y cada motor roto, al menos una.
 
 Las mutaciones se aplican con monkeypatch sobre los constructos CLIPS en memoria: el código del
 repositorio no cambia. Cada una comprueba que su texto existe, para no pasar en silencio si el
-motor cambia y la mutación deja de aplicarse.
+motor cambia y la mutación deja de aplicarse. Las dos últimas mutan la traducción de N5-01, que
+sale de `traducir` (no de un constructo fijo).
 """
 
 from collections.abc import Callable
@@ -82,12 +83,50 @@ def _sin_salvaguarda(conocimiento: ConocimientoMotor, mp: pytest.MonkeyPatch) ->
     return conocimiento
 
 
+def _mutar_n5_01(
+    conocimiento: ConocimientoMotor, mp: pytest.MonkeyPatch, viejo: str, nuevo: str
+) -> ConocimientoMotor:
+    """Muta la traducción de N5-01 (nivel 5), que sale de `traducir`, no de un constructo fijo."""
+    n5_01 = next(r for r in conocimiento.reglas if r.codigo == "N5-01")
+    original = motor_clips.traducir
+    assert viejo in original(n5_01), f"la mutación no se aplica: {viejo!r}"
+    mp.setattr(
+        motor_clips,
+        "traducir",
+        lambda r: original(r).replace(viejo, nuevo) if r.codigo == "N5-01" else original(r),
+    )
+    return conocimiento
+
+
+def _orientar_es_conflicto(
+    conocimiento: ConocimientoMotor, mp: pytest.MonkeyPatch
+) -> ConocimientoMotor:
+    """Semántica de N5-01: SIN_CONFLICTO cuenta también los hallazgos ORIENTAR como conflicto, así
+    que N5-01 no se dispara cuando convive con otra regla ORIENTAR (p. ej. N2-16)."""
+    return _mutar_n5_01(
+        conocimiento,
+        mp,
+        "(not (hallazgo (nivel ADVERTIR|DERIVAR)))",
+        "(not (hallazgo (nivel ORIENTAR|ADVERTIR|DERIVAR)))",
+    )
+
+
+def _sin_conflicto_ignora_la_salvaguarda(
+    conocimiento: ConocimientoMotor, mp: pytest.MonkeyPatch
+) -> ConocimientoMotor:
+    """Semántica de N5-01: SIN_CONFLICTO deja de mirar la salvaguarda por síntoma, así que N5-01
+    orienta aunque haya un síntoma sin cubrir (que debería elevar a ADVERTIR)."""
+    return _mutar_n5_01(conocimiento, mp, "  (not (sintoma-no-cubierto))\n", "")
+
+
 Mutante = Callable[[ConocimientoMotor, pytest.MonkeyPatch], ConocimientoMotor]
 MUTANTES: dict[str, Mutante] = {
     "Sin N2-09": _sin_n2_09,
     "Umbral más alto": _umbral_mas_alto,
     "Intervalo sin contexto": _intervalo_sin_contexto,
     "Sin salvaguarda": _sin_salvaguarda,
+    "ORIENTAR cuenta como conflicto": _orientar_es_conflicto,
+    "SIN_CONFLICTO ignora la salvaguarda": _sin_conflicto_ignora_la_salvaguarda,
 }
 
 

@@ -1,4 +1,4 @@
-# Biblioteca indexada de casos de aceptación de las 33 reglas del motor de cinco niveles
+# Biblioteca indexada de casos de aceptación de las 34 reglas del motor de cinco niveles
 # (Principio VIII; Buchanan y Shortliffe, 1984). Red de regresión: si cambia una regla validada
 # por el médico (sus premisas, su nivel o su texto), su caso falla.
 #
@@ -328,7 +328,19 @@ casos:
   nivel: ORIENTAR
   mensajes: [Este medicamento no figura entre los indicados para lo que usted describe. Consulte con un
       profesional.]
-no_cubiertos:
+- codigo: N5-01
+  nota: caso benigno; se verificó todo y no hay conflicto
+  medicamentos:
+  - [PARACETAMOL, 500, 1, 6]
+  dias: 1
+  condiciones: []
+  sintomas: [DOLOR_CABEZA]
+  tratamientos: []
+  nivel: ORIENTAR
+  mensajes: [No se encontró ningún conflicto entre lo que usted quiere tomar y lo que indicó., Revise
+      abajo la dosis que indicó y respete lo que señala el envase.]
+# Usos correctos que antes de N5-01 terminaban en «Derivar» sin regla: ahora solo N5-01 los orienta.
+verificados:
 - id: paracetamol-fiebre-2-dias
   medicamentos:
   - [PARACETAMOL, 500, 1, 8]
@@ -342,4 +354,15 @@ no_cubiertos:
   dias: 1
   condiciones: []
   sintomas: [DOLOR_DENTAL]
+  tratamientos: []
+# Sin conflicto pero sin poder verificar la dosis (principio activo sin fila en limite_dosis): no
+# orienta; la salvaguarda de verificación lo nombra y eleva a ADVERTIR. SIN_LIMITE_PRUEBA se agrega
+# en una transacción que se deshace.
+no_verificados:
+- id: principio-activo-sin-limite
+  medicamentos:
+  - [SIN_LIMITE_PRUEBA, 100, 1, 8]
+  dias: 1
+  condiciones: []
+  sintomas: [DOLOR_CABEZA]
   tratamientos: []
