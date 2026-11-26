@@ -356,8 +356,8 @@ verificados:
   sintomas: [DOLOR_DENTAL]
   tratamientos: []
 # Sin conflicto pero sin poder verificar la dosis (principio activo sin fila en limite_dosis): no
-# orienta; la salvaguarda de verificación lo nombra y eleva a ADVERTIR. SIN_LIMITE_PRUEBA se agrega
-# en una transacción que se deshace.
+# orienta; la salvaguarda de verificación lo nombra y eleva a DERIVAR (no es «sin regla»).
+# SIN_LIMITE_PRUEBA se agrega en una transacción que se deshace.
 no_verificados:
 - id: principio-activo-sin-limite
   medicamentos:

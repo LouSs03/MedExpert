@@ -174,11 +174,12 @@ def test_caso_de_aceptacion(
 
 
 @pytest.mark.parametrize("caso", NO_VERIFICADOS, ids=[c["id"] for c in NO_VERIFICADOS])
-def test_principio_activo_sin_limite_advierte_sin_verificar(
+def test_principio_activo_sin_limite_deriva_sin_verificar(
     caso: dict[str, Any], sesion_rollback: Session
 ) -> None:
-    """Un principio activo sin fila en limite_dosis NO orienta aunque no haya conflictos: la
-    salvaguarda de verificación lo nombra y eleva a ADVERTIR (criterio de seguridad del sistema)."""
+    """Un principio activo sin fila en limite_dosis NO orienta aunque no haya conflictos: no se
+    verificó nada, así que la salvaguarda de verificación lo nombra y eleva a DERIVAR. No es «sin
+    regla»: da un Derivar con una razón concreta (criterio de seguridad del sistema)."""
     _agregar_principio_activo_sin_limite(sesion_rollback)
     conexion = sesion_rollback.connection()
     conocimiento = PostgresConocimientoRepository(conexion).obtener_conocimiento()
@@ -194,7 +195,7 @@ def test_principio_activo_sin_limite_advierte_sin_verificar(
     assert evaluacion.resolucion.sintomas_no_cubiertos == ()  # el síntoma sí está indicado
     assert evaluacion.resolucion.medicamentos_no_verificados == (SIN_LIMITE,)
     assert (evaluacion.resolucion.nivel, evaluacion.resolucion.sin_regla) == (
-        Nivel.ADVERTIR,
+        Nivel.DERIVAR,
         False,
     )
     assert evaluacion.hallazgos == ()  # ninguna regla de la base ni N5-01

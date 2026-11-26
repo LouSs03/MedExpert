@@ -193,8 +193,9 @@ class Resolucion:
     ya es DERIVAR, pero los síntomas se nombran igual."""
     medicamentos_no_verificados: tuple[str, ...] = ()
     """Salvaguarda de verificación: medicamentos declarados sin un máximo diario aplicable o sin
-    el intervalo mínimo de su presentación, en el orden declarado. El nivel sube a ADVERTIR como
-    mínimo: no se da una respuesta tranquilizadora sobre algo que no se pudo revisar."""
+    el intervalo mínimo de su presentación, en el orden declarado. El nivel sube a DERIVAR: no se
+    puede valorar la seguridad de algo de lo que no se verificó nada. No es «sin regla»: da un
+    Derivar con una razón concreta en lugar del mensaje genérico de combinación no cubierta."""
 
 
 SIN_EVALUAR = Resolucion(Nivel.DERIVAR, True, ())

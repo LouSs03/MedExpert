@@ -242,9 +242,11 @@ def _resolucion(hechos: dict[str, list[Mapping[str, Any]]], datos: DatosConsulta
                 if int(h["nivel-motor"]) == int(s["nivel-motor"]) and str(h["nivel"]) == hasta.value
             }
         )
-        de_nivel_4 = int(s["nivel-motor"]) == 4 and hasta is Nivel.ADVERTIR
-        salvaguarda = sintomas if de_nivel_4 else ()
-        no_verificados = medicamentos if de_nivel_4 else ()
+        nivel_motor = int(s["nivel-motor"])
+        # La salvaguarda por síntoma sube a ADVERTIR; la de verificación, a DERIVAR. Cada una se
+        # nombra en la subida cuyo nivel alcanzó.
+        salvaguarda = sintomas if nivel_motor == 4 and hasta is Nivel.ADVERTIR else ()
+        no_verificados = medicamentos if nivel_motor == 4 and hasta is Nivel.DERIVAR else ()
         subidas.append(
             Subida(
                 int(s["nivel-motor"]),

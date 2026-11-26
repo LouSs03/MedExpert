@@ -197,11 +197,13 @@ REGLAS_NIVEL_1: tuple[str, ...] = (
 )
 
 # Nivel 4, reglas del sistema (no de la base). Son salvaguardas de seguridad: no se da una
-# respuesta tranquilizadora sobre algo que no se revisó. Cuentan como ADVERTIR en el nivel 5.
+# respuesta tranquilizadora sobre algo que no se revisó. La de cobertura eleva a ADVERTIR; la de
+# verificación, a DERIVAR (ver resolver-nivel).
 REGLAS_SISTEMA_NIVEL_4: tuple[str, ...] = (
     # Cobertura POR SÍNTOMA (FR-020): un síntoma marcado que no está indicado para NINGUNO de los
     # medicamentos declarados no puede quedar en silencio. N4-04 solo mira si ningún síntoma está
     # indicado para un producto, y con «dolor de cabeza + calambres» callaría sobre los calambres.
+    # El medicamento SÍ se verificó; que un síntoma quede sin atender es ADVERTIR.
     """(defrule NIVEL-4::salvaguarda-sintoma-no-cubierto
   (sintoma (codigo ?s))
   (exists (toma))
@@ -210,9 +212,10 @@ REGLAS_SISTEMA_NIVEL_4: tuple[str, ...] = (
   (assert (sintoma-no-cubierto (sintoma ?s))))""",
     # Verificación POR MEDICAMENTO: un medicamento declarado del que no se puede obtener un máximo
     # diario aplicable (su principio activo no tiene umbral) o el intervalo mínimo de su
-    # presentación (no es un número) no se pudo revisar; nombrarlo evita una orientación falsa.
-    # Es el complemento exacto de verificacion-completa (nivel 1): si alguno no se verifica, esa
-    # no se afirma, y aquí se nombra cuál.
+    # presentación (no es un número) no se pudo revisar. El sistema no puede valorar su seguridad
+    # en absoluto, así que es DERIVAR; nombrarlo da un Derivar con una razón concreta en lugar del
+    # mensaje genérico de combinación no cubierta. Es el complemento exacto de verificacion-completa
+    # (nivel 1): si alguno no se verifica, esa no se afirma, y aquí se nombra cuál.
     """(defrule NIVEL-4::salvaguarda-medicamento-no-verificado
   (toma (medicamento ?m) (presentacion ?p))
   (producto (codigo ?m) (principio-activo ?pa))
@@ -259,11 +262,12 @@ REGLAS_NIVEL_5: tuple[str, ...] = (
   (if (and (= ?maximo 0) (not ?no-verificado))
    then (assert (resolucion (nivel DERIVAR) (sin-regla TRUE)))
    else
-    ; Las salvaguardas del sistema elevan a ADVERTIR como mínimo (nunca bajan el nivel): la de
-    ; cobertura por síntoma y la de un medicamento sin límites verificables. La segunda, además,
-    ; impide «sin regla»: hay una respuesta del sistema, aunque no se disparara ninguna regla.
+    ; Las salvaguardas del sistema elevan el nivel como mínimo (nunca lo bajan): la de cobertura
+    ; por síntoma, a ADVERTIR; la de un medicamento sin verificar, a DERIVAR (no se puede valorar
+    ; su seguridad). La de verificación, además, impide «sin regla»: da un Derivar con una razón
+    ; concreta en lugar del mensaje genérico de combinación no cubierta.
     (if (any-factp ((?s sintoma-no-cubierto)) TRUE) then (bind ?maximo (max ?maximo 2)))
-    (if ?no-verificado then (bind ?maximo (max ?maximo 2)))
+    (if ?no-verificado then (bind ?maximo (max ?maximo 3)))
     (assert (resolucion (nivel (nivel-de ?maximo)) (sin-regla FALSE)))))""",
     # Orden de presentación de las reglas (una posición por regla, aunque tenga varios sujetos).
     """(defrule NIVEL-5::ordenar-hallazgos
@@ -291,7 +295,7 @@ REGLAS_NIVEL_5: tuple[str, ...] = (
               (any-factp ((?s sintoma-no-cubierto)) TRUE))
      then (bind ?maximo (max ?maximo 2)))
     (if (and (= ?k 4) (any-factp ((?m medicamento-no-verificado)) TRUE))
-     then (bind ?maximo (max ?maximo 2)))
+     then (bind ?maximo (max ?maximo 3)))
     (assert (nivel-etapa (nivel-motor ?k) (nivel (nivel-de ?maximo))))
     (if (> ?maximo ?anterior)
      then (assert (subida (nivel-motor ?k) (desde (nivel-de ?anterior))

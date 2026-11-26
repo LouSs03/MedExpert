@@ -374,8 +374,8 @@ def test_sin_sintomas_no_cubiertos_no_hay_salvaguarda() -> None:
     assert re.search(r'<section id="resultado"[^>]*data-salvaguarda="false"', html)
 
 
-def test_medicamento_sin_limite_advierte_con_su_mensaje_y_atributo() -> None:
-    """Ibuprofeno sin límite en la base: salvaguarda de verificación, ADVERTIR, sin «sin regla»."""
+def test_medicamento_sin_limite_deriva_con_su_mensaje_y_atributo() -> None:
+    """Ibuprofeno sin límite en la base: salvaguarda de verificación, DERIVAR, sin «sin regla»."""
     sin_limite = replace(
         BASE, limites=tuple(li for li in BASE.limites if li.principio_activo != "IBUPROFENO")
     )
@@ -388,7 +388,7 @@ def test_medicamento_sin_limite_advierte_con_su_mensaje_y_atributo() -> None:
     html = _enviar(_cliente(conocimiento=sin_limite), pares).text
 
     assert re.search(
-        r'<section id="resultado"[^>]*data-nivel="ADVERTIR"[^>]*data-sin-regla="false"', html
+        r'<section id="resultado"[^>]*data-nivel="DERIVAR"[^>]*data-sin-regla="false"', html
     )
     aside = re.search(r'<aside id="mensajes-sistema".*?</aside>', html, re.S)
     assert aside

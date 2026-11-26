@@ -178,7 +178,7 @@ def test_sin_conflicto_ve_los_hallazgos_de_las_demas_reglas_del_nivel_5() -> Non
 
 def test_sin_umbral_aplicable_no_se_verifica_y_n5_01_no_se_dispara() -> None:
     """Un medicamento sin umbral aplicable rompe VERIFICACION_COMPLETA, así que N5-01 no orienta;
-    la salvaguarda de verificación (regla del sistema) lo nombra y eleva a ADVERTIR."""
+    la salvaguarda de verificación (regla del sistema) lo nombra y eleva a DERIVAR."""
     sin_limite = replace(
         CONOCIMIENTO,
         limites=tuple(li for li in CONOCIMIENTO.limites if li.principio_activo != "IBUPROFENO"),
@@ -194,7 +194,7 @@ def test_sin_umbral_aplicable_no_se_verifica_y_n5_01_no_se_dispara() -> None:
         assert evaluacion.hallazgos == ()  # N5-01 no es hallazgo porque no se dispara
         assert evaluacion.resolucion.medicamentos_no_verificados == ("IBUPROFENO",)
         assert (evaluacion.resolucion.nivel, evaluacion.resolucion.sin_regla) == (
-            Nivel.ADVERTIR, False,
+            Nivel.DERIVAR, False,
         )  # fmt: skip
 
 

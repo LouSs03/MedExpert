@@ -51,10 +51,11 @@ El detalle está en [docs/motor-cinco-niveles.md](docs/motor-cinco-niveles.md).
    - Frecuencia insuficiente y falta de indicación.
 2. **Niveles 2, 3 y 4, reglas de la base.** Se generan desde `v_reglas_motor`. Las premisas del
    mismo tipo se combinan con O y las de tipos distintos, con Y. El nivel 4 incluye además dos
-   **salvaguardas del sistema** que elevan el resultado a *Advertir* y se nombran con un mensaje
-   «pendiente de aprobación médica»: la de **cobertura** (FR-020), para un síntoma que no está
-   indicado para ninguno de los medicamentos, y la de **verificación**, para un medicamento sin
-   límites de dosis verificables.
+   **salvaguardas del sistema**, que nombran su objeto con un mensaje «pendiente de aprobación
+   médica»: la de **cobertura** (FR-020), para un síntoma no indicado para ninguno de los
+   medicamentos, eleva a *Advertir* (el medicamento sí se verificó); la de **verificación**, para
+   un medicamento sin límites de dosis verificables, eleva a *Derivar* (no se pudo valorar su
+   seguridad).
 3. **Nivel 5, verificación y resolución.**
    - Primero, N5-01 (*Orientar*): se dispara solo si el conocimiento permitió verificar todos los
      medicamentos (máximo diario e intervalo mínimo) y no hay ningún hallazgo *Advertir* ni
@@ -246,7 +247,7 @@ Conviene tenerlas presentes al evaluar o presentar el sistema:
   tenía reglas de orientación para un uso correcto, y 264 de los 270 usos correctos posibles con
   un solo medicamento terminaban en *Derivar al médico* sin regla. Con N5-01 son 0 de 270. Un
   medicamento sin límites de dosis verificables no se orienta: la salvaguarda de verificación lo
-  eleva a *Advertir* y lo nombra. Evidencia y detalle en
+  deriva (con una razón concreta, no «sin regla») y lo nombra. Evidencia y detalle en
   [docs/motor-cinco-niveles.md](docs/motor-cinco-niveles.md#huecos-conocidos).
 - **Un hueco conocido de cobertura: N3-05** (dos o más AINE). Ibuprofeno es el único AINE del
   catálogo y el formulario no permite repetir un producto, así que hoy no se alcanza. Se vuelve

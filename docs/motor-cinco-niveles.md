@@ -34,31 +34,35 @@ y la aplicación no importan clipspy.
     la dosis) y su presentación tiene intervalo mínimo (N3-06 pudo comparar la frecuencia). No
     incluye la cobertura de síntomas, que es trabajo de la salvaguarda.
   - `SIN_CONFLICTO`: ningún hallazgo ADVERTIR ni DERIVAR, ni ninguna salvaguarda del sistema (por
-    síntoma o por medicamento no verificado, ambas ADVERTIR). Los hallazgos ORIENTAR no son
-    conflicto y conviven con N5-01: la cetirizina muestra N2-16 (somnolencia) junto a N5-01, y con
-    más de 3 días se ve N4-01 junto a N5-01.
+    síntoma o por medicamento no verificado). Los hallazgos ORIENTAR no son conflicto y conviven
+    con N5-01: la cetirizina muestra N2-16 (somnolencia) junto a N5-01, y con más de 3 días se ve
+    N4-01 junto a N5-01.
 
   Se evalúa en el nivel 5, en dos etapas por prioridad: primero N5-01, cuando los niveles 2, 3 y
   4 ya terminaron y todos sus hallazgos existen; después se resuelve el nivel final, que ya cuenta
   el hallazgo de N5-01.
 - **Salvaguardas del sistema (nivel 4).** Son de seguridad, no de criterio clínico: no se da una
-  respuesta tranquilizadora sobre algo que no se revisó. Las dos elevan el nivel a ADVERTIR como
-  mínimo (nunca lo bajan), nombran su objeto y van marcadas como pendientes de aprobación médica.
-  - **Cobertura por síntoma (FR-020).** Un síntoma marcado que no está indicado para NINGUNO de
-    los medicamentos declarados se nombra con el texto de FR-020, que enumera los medicamentos.
-    Hace falta además de N4-04, que solo mira si ningún síntoma está indicado para un producto:
-    con «dolor de cabeza + calambres» y paracetamol, N4-04 no se dispara y los calambres quedarían
-    en silencio. Si no se disparó ninguna regla, salen primero el mensaje de combinación no
-    cubierta (no se evaluó nada) y después el de la salvaguarda. Ejemplo: paracetamol con dolor de
-    cabeza y calambres, 1 día y sin condiciones (DERIVAR sin regla, con los dos mensajes).
-  - **Verificación por medicamento.** Un medicamento declarado del que no se puede obtener un
-    máximo diario aplicable (su principio activo no tiene umbral) o el intervalo mínimo de su
-    presentación no se pudo revisar. Es el complemento exacto de `VERIFICACION_COMPLETA`: si
-    alguno no se verifica, N5-01 no se dispara, y esta salvaguarda nombra cuál. A diferencia de la
-    de síntoma, **impide «sin regla»**: convierte el DERIVAR sin regla en un ADVERTIR con una
-    razón concreta. Hoy no se da con los datos cargados (los tres principios activos tienen límite
-    GENERAL), pero ocurrirá en cuanto entre un medicamento sin límites. Que termine en ORIENTAR
-    porque otra regla lo disparó no es criterio clínico, es criterio de seguridad.
+  respuesta tranquilizadora sobre algo que no se revisó. Las dos elevan el nivel como mínimo
+  (nunca lo bajan), nombran su objeto y van marcadas como pendientes de aprobación médica. El
+  nivel al que suben es distinto porque las situaciones lo son.
+  - **Cobertura por síntoma (FR-020), a ADVERTIR.** El medicamento SÍ se verificó; lo que queda
+    sin atender es un síntoma. Un síntoma marcado que no está indicado para NINGUNO de los
+    medicamentos declarados se nombra con el texto de FR-020, que enumera los medicamentos. Hace
+    falta además de N4-04, que solo mira si ningún síntoma está indicado para un producto: con
+    «dolor de cabeza + calambres» y paracetamol, N4-04 no se dispara y los calambres quedarían en
+    silencio. Si no se disparó ninguna regla, salen primero el mensaje de combinación no cubierta
+    (no se evaluó nada) y después el de la salvaguarda. Ejemplo: paracetamol con dolor de cabeza y
+    calambres, 1 día y sin condiciones (DERIVAR sin regla, con los dos mensajes).
+  - **Verificación por medicamento, a DERIVAR.** Del medicamento NO se pudo verificar nada, ni
+    dosis ni intervalo (su principio activo no tiene máximo diario aplicable, o su presentación no
+    tiene intervalo mínimo): el sistema no puede valorar su seguridad en absoluto, así que DERIVAR
+    es el nivel honesto. Es el complemento exacto de `VERIFICACION_COMPLETA`: si alguno no se
+    verifica, N5-01 no se dispara, y esta salvaguarda nombra cuál. Lo que aporta no es bajar el
+    nivel, sino **dar un Derivar con una razón concreta en lugar del mensaje genérico de
+    combinación no cubierta**: por eso **impide «sin regla»**. Hoy no se da con los datos cargados
+    (los tres principios activos tienen límite GENERAL), pero ocurrirá en cuanto entre un
+    medicamento sin límites. Que termine en ORIENTAR porque otra regla lo disparó no es criterio
+    clínico, es criterio de seguridad.
 - **Orden de los mensajes.** Primero el nivel más severo, luego la especificidad mayor y por
   último el código.
 
@@ -183,15 +187,15 @@ aprendió a interpretar sus dos tipos de premisa nuevos.
 El hueco de seguridad que dejaría N5-01 —que un medicamento sin límites verificables terminara en
 *Orientar* porque otra regla lo disparó— lo cierra la **salvaguarda de verificación** (ver los
 criterios fijos): por cada medicamento declarado sin máximo diario aplicable o sin intervalo
-mínimo de presentación, un hallazgo del sistema eleva el nivel a ADVERTIR y lo nombra. Es el mismo
-criterio que la salvaguarda por síntoma: no se da una respuesta tranquilizadora sobre algo que no
-se revisó.
+mínimo de presentación, un hallazgo del sistema eleva el nivel a *Derivar* y lo nombra. No se da
+una respuesta sobre la seguridad de algo de lo que no se verificó nada; lo que aporta es un
+*Derivar* con una razón concreta en vez del mensaje genérico de combinación no cubierta.
 
 `VERIFICACION_COMPLETA` nunca es falsa con los datos cargados: los tres principios activos tienen
 fila `GENERAL` en `limite_dosis` y `presentacion.intervalo_minimo_horas` es NOT NULL. Por eso la
 prueba por pares no la ejercita en falso; lo hace el caso de aceptación `principio-activo-sin-limite`,
 que agrega un producto sin límite en una transacción que se deshace y comprueba que el resultado es
-*Advertir* con la salvaguarda de verificación, no *Derivar* sin regla.
+*Derivar* con la salvaguarda de verificación, no *Derivar* «sin regla».
 
 ### De cobertura de reglas: N3-05
 
@@ -210,8 +214,8 @@ anticipa un catálogo con más AINE.
   regresión: si cambia una regla validada por el médico, su caso falla. Incluye además:
   - los usos correctos que antes derivaban sin regla y ahora solo orienta N5-01;
   - la cetirizina con N2-16 y N5-01 juntas;
-  - un principio activo sin límite, que advierte con la salvaguarda de verificación en vez de
-    orientar.
+  - un principio activo sin límite, que deriva con la salvaguarda de verificación en vez de
+    «sin regla».
 - **Por pares** (`tests/integration/test_pares.py`, lenta). 80 consultas cubren los 3485 pares de
   valores de 30 factores: dos medicamentos con presentación y frecuencia, días, y cada condición,
   tratamiento y síntoma. Se comparan con un oráculo escrito desde esta semántica, sin usar el

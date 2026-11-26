@@ -361,8 +361,8 @@ def oraculo(ref: Referencia, caso: dict[str, Any]) -> Esperado:
     severidad = max((SEVERIDAD[por_codigo[c]["nivel_resultado"]] for c in disparadas), default=0)
     if no_cubiertos:  # salvaguarda de cobertura (ADVERTIR)
         severidad = max(severidad, SEVERIDAD["ADVERTIR"])
-    if no_verificados:  # salvaguarda de verificación (ADVERTIR): no hay «sin regla»
-        severidad = max(severidad, SEVERIDAD["ADVERTIR"])
+    if no_verificados:  # salvaguarda de verificación (DERIVAR): no hay «sin regla»
+        severidad = max(severidad, SEVERIDAD["DERIVAR"])
     orden = sorted(
         disparadas,
         key=lambda c: (

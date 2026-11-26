@@ -340,27 +340,32 @@ def _sin_verificar(datos: DatosConsulta, *reglas: ReglaMotor) -> EvaluacionMotor
     )
 
 
-def test_un_medicamento_sin_umbral_aplicable_eleva_a_advertir_y_lo_nombra() -> None:
+def test_un_medicamento_sin_umbral_aplicable_eleva_a_derivar_y_lo_nombra() -> None:
     evaluacion = _sin_verificar(consulta(("IBUPROFENO", 6, 8)))
 
+    # DERIVAR, no ADVERTIR: no se verificó nada, así que el sistema no puede valorar la seguridad.
+    # Pero no es «sin regla»: da un Derivar con una razón concreta.
     assert (evaluacion.resolucion.nivel, evaluacion.resolucion.sin_regla) == (
-        Nivel.ADVERTIR, False,
+        Nivel.DERIVAR, False,
     )  # fmt: skip
     assert evaluacion.resolucion.medicamentos_no_verificados == ("IBUPROFENO",)
     assert evaluacion.hallazgos == ()
     assert evaluacion.resolucion.subidas == (
-        Subida(4, None, Nivel.ADVERTIR, (), (), ("IBUPROFENO",)),
+        Subida(4, None, Nivel.DERIVAR, (), (), ("IBUPROFENO",)),
     )
 
 
-def test_la_salvaguarda_de_verificacion_nunca_baja_el_nivel() -> None:
-    derivar = regla(Premisa(T.MEDICAMENTO, "IBUPROFENO", "="), nivel=Nivel.DERIVAR)
+def test_la_salvaguarda_de_verificacion_eleva_un_orientar_a_derivar() -> None:
+    orientar = regla(Premisa(T.MEDICAMENTO, "IBUPROFENO", "="), nivel=Nivel.ORIENTAR)
 
-    resolucion = _sin_verificar(consulta(("IBUPROFENO", 6, 8)), derivar).resolucion
+    resolucion = _sin_verificar(consulta(("IBUPROFENO", 6, 8)), orientar).resolucion
 
     assert resolucion.nivel is Nivel.DERIVAR
     assert resolucion.medicamentos_no_verificados == ("IBUPROFENO",)
-    assert all(s.medicamentos_no_verificados == () for s in resolucion.subidas)
+    assert resolucion.subidas == (
+        Subida(2, None, Nivel.ORIENTAR, (orientar.codigo,)),
+        Subida(4, Nivel.ORIENTAR, Nivel.DERIVAR, (), (), ("IBUPROFENO",)),
+    )
 
 
 def test_solo_el_medicamento_sin_verificar_se_nombra() -> None:
@@ -368,7 +373,7 @@ def test_solo_el_medicamento_sin_verificar_se_nombra() -> None:
     evaluacion = _sin_verificar(consulta(("PARACETAMOL", 1, 6), ("IBUPROFENO", 6, 8)))
 
     assert evaluacion.resolucion.medicamentos_no_verificados == ("IBUPROFENO",)
-    assert evaluacion.resolucion.nivel is Nivel.ADVERTIR
+    assert evaluacion.resolucion.nivel is Nivel.DERIVAR
 
 
 def test_el_orden_de_los_medicamentos_sin_verificar_es_el_declarado() -> None:
@@ -381,14 +386,16 @@ def test_el_orden_de_los_medicamentos_sin_verificar_es_el_declarado() -> None:
     assert evaluacion.resolucion.medicamentos_no_verificados == ("IBUPROFENO", "PARACETAMOL")
 
 
-def test_la_salvaguarda_de_verificacion_convive_con_la_de_sintoma() -> None:
-    """Ibuprofeno sin límite y un síntoma no indicado: ambas salvaguardas, nivel ADVERTIR."""
+def test_la_salvaguarda_de_verificacion_gana_a_la_de_sintoma() -> None:
+    """Ibuprofeno sin límite y un síntoma no indicado: la verificación (DERIVAR) gana a la de
+    cobertura (ADVERTIR). Ambas se nombran en sus mensajes; la subida es a DERIVAR."""
     evaluacion = _sin_verificar(consulta(("IBUPROFENO", 6, 8), sintomas=("CALAMBRES",)))
 
     resolucion = evaluacion.resolucion
-    assert resolucion.nivel is Nivel.ADVERTIR
+    assert resolucion.nivel is Nivel.DERIVAR
     assert resolucion.sin_regla is False
     assert resolucion.medicamentos_no_verificados == ("IBUPROFENO",)
     assert resolucion.sintomas_no_cubiertos == ("CALAMBRES",)
+    # La subida del nivel 4 es a DERIVAR (verificación); el síntoma (ADVERTIR) queda subsumido.
     (subida,) = resolucion.subidas
-    assert subida == Subida(4, None, Nivel.ADVERTIR, (), ("CALAMBRES",), ("IBUPROFENO",))
+    assert subida == Subida(4, None, Nivel.DERIVAR, (), (), ("IBUPROFENO",))
