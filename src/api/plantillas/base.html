@@ -8,9 +8,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet"
         href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
-  <link rel="stylesheet" href="{{ url_for('estaticos', path='estilos.css') }}">
+  <link rel="stylesheet" href="{{ url_for('estaticos', path='estilos.css') }}?v={{ v_estaticos }}">
+  {% block estilos %}{% endblock %}
 </head>
 <body class="{% block clase_pagina %}{% endblock %}">
+  {% block pagina %}
   <div class="pagina">
     <div class="tarjeta">
       <header class="barra">
@@ -20,8 +22,6 @@
         <nav class="barra-enlaces" aria-label="Secciones">
           <a href="/">Inicio</a>
           <a href="/#como-funciona">Cómo funciona</a>
-          <a href="/#base-de-reglas">Base de reglas</a>
-          <a href="/#acerca">Acerca del proyecto</a>
         </nav>
         <div class="barra-accion">
           {% block barra_accion %}
@@ -33,10 +33,8 @@
         {% block contenido %}{% endblock %}
       </main>
     </div>
-    <p id="aviso" class="aviso" role="note">
-      {{ i.info("aviso-icono") }}<span>{{ aviso }}</span>
-    </p>
   </div>
+  {% endblock %}
   {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -1,0 +1,48 @@
+{# Patrón «Check answers» de GOV.UK: cada bloque con su «Editar», que vuelve aquí al guardar. #}
+{% macro enlace_editar(url, oculto) -%}
+<a class="resumen-editar" href="{{ url }}">Editar<span class="visualmente-oculto"> {{ oculto }}</span></a>
+{%- endmacro %}
+
+<h1 id="titulo-paso" class="paso-titulo" tabindex="-1">{{ titulo }}</h1>
+<p class="paso-apoyo">Comprueba que todo esté bien antes de enviar la consulta.</p>
+
+<section class="resumen-bloque" id="resumen-medicamentos" aria-labelledby="resumen-medicamentos-titulo">
+  <div class="resumen-cabecera">
+    <h2 class="resumen-titulo" id="resumen-medicamentos-titulo">Medicamentos</h2>
+    {{ enlace_editar(editar[1], "los medicamentos") }}
+  </div>
+  <ol class="resumen-medicamentos">
+    {% for m in resumen.medicamentos %}
+    <li class="resumen-medicamento">
+      <span class="resumen-medicamento-nombre">{{ m.nombre }}</span>
+      <dl class="resumen-datos">
+        <div><dt>Dosis por toma</dt><dd>{{ m.dosis }}</dd></div>
+        <div><dt>Frecuencia</dt><dd>{{ m.frecuencia }}</dd></div>
+        <div><dt>Días de tratamiento</dt><dd>{{ m.dias }}</dd></div>
+      </dl>
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+
+{% for g in resumen.grupos %}
+<section class="resumen-bloque" id="{{ g.id }}" aria-labelledby="{{ g.id }}-titulo">
+  <div class="resumen-cabecera">
+    <h2 class="resumen-titulo" id="{{ g.id }}-titulo">{{ g.titulo }}</h2>
+    {{ enlace_editar(editar[2], g.editar) }}
+  </div>
+  <ul class="resumen-lista">
+    {% for nombre in g.elegidos %}<li>{{ nombre }}</li>{% endfor %}
+  </ul>
+</section>
+{% endfor %}
+
+<section class="resumen-bloque" id="resumen-sintomas" aria-labelledby="resumen-sintomas-titulo">
+  <div class="resumen-cabecera">
+    <h2 class="resumen-titulo" id="resumen-sintomas-titulo">Síntomas</h2>
+    {{ enlace_editar(editar[3], "los síntomas") }}
+  </div>
+  <ul class="resumen-lista">
+    {% for nombre in resumen.sintomas %}<li>{{ nombre }}</li>{% endfor %}
+  </ul>
+</section>

@@ -1,0 +1,23 @@
+{% import "pasos/_campos.html" as c %}
+<h1 id="titulo-paso" class="paso-titulo" tabindex="-1">{{ titulo }}</h1>
+<p class="paso-apoyo">Indica cada medicamento con la dosis que tomarías en cada toma y cada cuánto.</p>
+
+<div class="tarjetas" data-tarjetas>
+  {% for t in tarjetas %}
+  {{ c.tarjeta(t, medicamentos, frecuencias) }}
+  {% endfor %}
+</div>
+<template id="plantilla-tarjeta">
+  {{ c.tarjeta({"numero": 0, "medicamento": "", "dosis": "", "frecuencia": "", "opciones_dosis": none,
+                "errores": {}}, medicamentos, frecuencias) }}
+</template>
+<p class="visualmente-oculto" aria-live="polite" data-anuncio></p>
+
+<button type="submit" class="boton boton-agregar" name="accion" value="agregar"
+        formaction="/consulta/paso/1" formmethod="get" formnovalidate data-agregar
+        {%- if tarjetas|length >= maximo_tarjetas %} hidden{% endif %}>+ Agregar otro medicamento</button>
+
+<div class="campo-dias">
+  {{ c.campo_select("dias", "Días de tratamiento", error_dias, opciones_dias, estado.dias, "Elige los días",
+                    aclaracion="(aplica a todos los medicamentos)") }}
+</div>

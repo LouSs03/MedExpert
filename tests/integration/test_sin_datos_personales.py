@@ -5,16 +5,28 @@ from sqlalchemy import Engine, text
 
 pytestmark = pytest.mark.integration
 
-TABLAS = ("consulta", "consulta_sintoma", "consulta_condicion", "consulta_regla_disparada")
+TABLAS = (
+    "consulta",
+    "consulta_medicamento",
+    "consulta_sintoma",
+    "consulta_condicion",
+    "consulta_tratamiento",
+    "consulta_regla_disparada",
+)
 PERMITIDAS = {
     "id",
     "creado_en",
-    "medicamento_id",
+    "dias_tratamiento",
     "nivel_resultado",
     "sin_regla",
     "consulta_id",
+    "medicamento_id",
+    "presentacion_id",
+    "unidades",
+    "frecuencia_horas",
     "sintoma_id",
     "condicion_id",
+    "tratamiento_id",
     "regla_id",
     "orden",
 }

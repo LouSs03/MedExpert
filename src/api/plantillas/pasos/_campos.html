@@ -1,0 +1,48 @@
+{# Piezas de los pasos. Los errores van junto al campo, enlazados con aria-describedby;
+   data-para indica qué control recibe el foco cuando ese error es el primero. #}
+
+{% macro mensaje_error(id, error, para) -%}
+{% if error %}<p class="campo-error" id="{{ id }}-error" data-para="{{ para }}"><span class="visualmente-oculto">Error: </span>{{ error }}</p>{% endif %}
+{%- endmacro %}
+
+{% macro campo_select(id, etiqueta, error, opciones, valor, vacia, campo="", deshabilitado=false, aclaracion="", vacia_activa="", vacia_inactiva="") -%}
+<div class="campo{% if error %} campo-con-error{% endif %}">
+  <label class="campo-etiqueta" for="{{ id }}">{{ etiqueta }}{% if aclaracion %} <span class="campo-aclaracion">{{ aclaracion }}</span>{% endif %}</label>
+  {{ mensaje_error(id, error, id) }}
+  <select class="campo-control" id="{{ id }}" name="{{ id }}"
+          {%- if campo %} data-campo="{{ campo }}"{% endif %}
+          {%- if vacia_activa %} data-vacia-activa="{{ vacia_activa }}" data-vacia-inactiva="{{ vacia_inactiva }}"{% endif %}
+          {%- if deshabilitado %} disabled{% endif %}
+          {%- if error %} aria-invalid="true" aria-describedby="{{ id }}-error"{% endif %}>
+    <option value="">{{ vacia }}</option>
+    {% for v, texto in opciones %}<option value="{{ v }}"{% if v == valor %} selected{% endif %}>{{ texto }}</option>
+    {% endfor %}
+  </select>
+</div>
+{%- endmacro %}
+
+{% macro tarjeta(t, medicamentos, frecuencias) -%}
+{% set n = t.numero %}
+{% set sin_medicamento = t.opciones_dosis is none %}
+<fieldset class="tarjeta-medicamento" data-tarjeta>
+  <legend class="tarjeta-titulo">Medicamento <span data-numero>{{ n }}</span></legend>
+  <button type="submit" class="boton-quitar" name="accion" value="quitar-{{ n }}"
+          formaction="/consulta/paso/1" formmethod="get" formnovalidate data-quitar{% if n == 1 %} hidden{% endif %}>
+    Quitar<span class="visualmente-oculto"> el medicamento <span data-numero>{{ n }}</span></span>
+  </button>
+  <div class="tarjeta-campos">
+    {{ campo_select("medicamento_" ~ n, "Medicamento", t.errores.medicamento, medicamentos, t.medicamento,
+                    "Elige un medicamento", campo="medicamento") }}
+    <div class="campos-dosis">
+      {{ campo_select("dosis_" ~ n, "Dosis por toma", t.errores.dosis, t.opciones_dosis or [], t.dosis,
+                      "Elige primero el medicamento" if sin_medicamento else "Elige la dosis", campo="dosis",
+                      deshabilitado=sin_medicamento, vacia_activa="Elige la dosis",
+                      vacia_inactiva="Elige primero el medicamento") }}
+      {{ campo_select("frecuencia_" ~ n, "Frecuencia", t.errores.frecuencia, frecuencias, t.frecuencia,
+                      "Elige primero el medicamento" if sin_medicamento else "Elige la frecuencia", campo="frecuencia",
+                      deshabilitado=sin_medicamento, vacia_activa="Elige la frecuencia",
+                      vacia_inactiva="Elige primero el medicamento") }}
+    </div>
+  </div>
+</fieldset>
+{%- endmacro %}

@@ -1,16 +1,25 @@
-"""Adaptador de ConsultaRepository sobre PostgreSQL (vía SQLModel; independiente del proveedor)."""
+"""Registro de consultas sobre PostgreSQL (esquema v2; independiente del proveedor).
 
+En el esquema v2 la consulta ya no guarda el medicamento: cada medicamento es una fila de
+`consulta_medicamento`.
+"""
+
+from collections.abc import Sequence
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import insert
 from sqlmodel import Session, col
 
-from domain.consulta import Consulta
+from domain.catalogo import DatosConsulta
+from domain.evaluacion import Resolucion
 from infrastructure.db.modelos import (
     ConsultaCondicionTabla,
+    ConsultaMedicamentoTabla,
     ConsultaReglaDisparadaTabla,
     ConsultaSintomaTabla,
     ConsultaTabla,
+    ConsultaTratamientoTabla,
 )
 
 
@@ -20,35 +29,56 @@ class PostgresConsultaRepository:
     def __init__(self, sesion: Session) -> None:
         self._sesion = sesion
 
-    def guardar(self, consulta: Consulta) -> UUID:
-        """Inserta la consulta y sus hechos y reglas disparadas; devuelve el id generado."""
-        try:
-            consulta_id: UUID = self._sesion.execute(
-                insert(ConsultaTabla)
-                .values(
-                    medicamento_id=consulta.hechos.medicamento.id,
-                    nivel_resultado=consulta.nivel.value,
-                    sin_regla=consulta.sin_regla,
-                )
-                .returning(col(ConsultaTabla.id))
-            ).scalar_one()
+    def _insertar(self, tabla: type[Any], filas: Sequence[dict[str, Any]]) -> None:
+        if filas:
+            self._sesion.execute(insert(tabla), list(filas))
 
-            sintomas = [
-                {"consulta_id": consulta_id, "sintoma_id": s.id} for s in consulta.hechos.sintomas
-            ]
-            condiciones = [
-                {"consulta_id": consulta_id, "condicion_id": c.id}
-                for c in consulta.hechos.condiciones
-            ]
-            disparadas = [
-                {"consulta_id": consulta_id, "regla_id": d.regla.id, "orden": d.orden}
-                for d in consulta.reglas_disparadas
-            ]
-            self._sesion.execute(insert(ConsultaSintomaTabla), sintomas)
-            if condiciones:
-                self._sesion.execute(insert(ConsultaCondicionTabla), condiciones)
-            if disparadas:
-                self._sesion.execute(insert(ConsultaReglaDisparadaTabla), disparadas)
+    def _nueva_consulta(self, **valores: Any) -> UUID:
+        consulta_id: UUID = self._sesion.execute(
+            insert(ConsultaTabla).values(**valores).returning(col(ConsultaTabla.id))
+        ).scalar_one()
+        return consulta_id
+
+    def registrar(self, datos: DatosConsulta, resolucion: Resolucion) -> UUID:
+        """Inserta la consulta con su nivel, sus filas hijas y las reglas disparadas en orden."""
+        try:
+            consulta_id = self._nueva_consulta(
+                dias_tratamiento=datos.dias_tratamiento,
+                nivel_resultado=resolucion.nivel.value,
+                sin_regla=resolucion.sin_regla,
+            )
+            self._insertar(
+                ConsultaMedicamentoTabla,
+                [
+                    {
+                        "consulta_id": consulta_id,
+                        "medicamento_id": t.medicamento.id,
+                        "presentacion_id": t.presentacion.id,
+                        "unidades": t.unidades,
+                        "frecuencia_horas": t.frecuencia_horas,
+                    }
+                    for t in datos.medicamentos
+                ],
+            )
+            self._insertar(
+                ConsultaSintomaTabla,
+                [{"consulta_id": consulta_id, "sintoma_id": s.id} for s in datos.sintomas],
+            )
+            self._insertar(
+                ConsultaCondicionTabla,
+                [{"consulta_id": consulta_id, "condicion_id": c.id} for c in datos.condiciones],
+            )
+            self._insertar(
+                ConsultaTratamientoTabla,
+                [{"consulta_id": consulta_id, "tratamiento_id": t.id} for t in datos.tratamientos],
+            )
+            self._insertar(
+                ConsultaReglaDisparadaTabla,
+                [
+                    {"consulta_id": consulta_id, "regla_id": regla_id, "orden": orden}
+                    for orden, regla_id in enumerate(resolucion.reglas_en_orden, start=1)
+                ],
+            )
             self._sesion.commit()
         except Exception:
             self._sesion.rollback()

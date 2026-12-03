@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% import "_iconos.html" as i %}
+{% block titulo %}{{ progreso.etiqueta }}{% endblock %}
+{% block estilos %}<link rel="stylesheet" href="{{ url_for('estaticos', path='consulta.css') }}?v={{ v_estaticos }}">{% endblock %}
+{% block clase_pagina %}pagina-consulta{% endblock %}
+
+{% block pagina %}
+{% include "_cabecera_consulta.html" %}
+
+<main class="consulta">
+  <div class="tarjeta-consulta">
+    <div class="progreso">
+      <p class="progreso-etiqueta" id="progreso-etiqueta">{{ progreso.etiqueta }}</p>
+      <ol class="progreso-pasos" aria-labelledby="progreso-etiqueta">
+        {% for p in progreso.pasos %}
+        <li class="progreso-paso progreso-{{ p.situacion }}"{% if p.situacion == "actual" %} aria-current="step"{% endif %}>
+          <span class="progreso-circulo" aria-hidden="true">
+            {%- if p.situacion == "completado" %}{{ i.check("progreso-check") }}{% else %}{{ p.numero }}{% endif -%}
+          </span>
+          <span class="visualmente-oculto">Paso {{ p.numero }}, {{ p.nombre }}:
+            {%- if p.situacion == "completado" %} completado{% elif p.situacion == "actual" %} paso actual{% else %} pendiente{% endif %}</span>
+        </li>
+        {% endfor %}
+      </ol>
+    </div>
+
+    <form class="formulario-paso" method="{{ navegacion.metodo }}" action="{{ navegacion.accion }}"
+          novalidate data-paso="{{ paso }}">
+      {% for nombre, valor in ocultos %}
+      <input type="hidden" name="{{ nombre }}" value="{{ valor }}">
+      {% endfor %}
+      {% if volver_resumen %}<input type="hidden" name="volver" value="resumen">{% endif %}
+
+      <div class="paso-cuerpo">
+        {% include "pasos/paso_" ~ paso ~ ".html" %}
+      </div>
+
+      <div class="paso-pie">
+        {# El botón principal va primero en el DOM: Intro en un campo envía hacia delante. #}
+        <button type="submit" class="boton boton-principal" data-principal>{{ navegacion.principal }}</button>
+        {% if volver_resumen %}
+        <a class="boton boton-secundario" href="{{ estado.url(4) }}">Atrás</a>
+        {% elif navegacion.atras %}
+        <button type="submit" class="boton boton-secundario" formaction="/consulta/paso/{{ navegacion.atras }}"
+                formmethod="get" formnovalidate data-atras>Atrás</button>
+        {% endif %}
+      </div>
+      {% if datos_js %}<script type="application/json" id="datos-formulario">{{ datos_js|tojson }}</script>{% endif %}
+    </form>
+  </div>
+</main>
+{% endblock %}
+
+{% block scripts %}<script src="{{ url_for('estaticos', path='consulta.js') }}?v={{ v_estaticos }}" defer></script>{% endblock %}

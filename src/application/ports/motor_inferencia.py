@@ -1,15 +1,18 @@
-"""Puerto del motor de inferencia."""
+"""Puerto del motor de inferencia de cinco niveles.
 
-from collections.abc import Sequence
+El dominio y la aplicación solo conocen este contrato: el adaptador CLIPS vive en
+infrastructure/inference y nada de aquí importa clipspy.
+"""
+
 from typing import Protocol
 
-from domain.regla import Regla
-from domain.vocabulario import HechosConsulta
+from domain.catalogo import DatosConsulta
+from domain.evaluacion import EvaluacionMotor
 
 
 class MotorInferencia(Protocol):
-    """Evalúa los hechos de una consulta contra la base de conocimiento cargada."""
+    """Razona sobre los datos de una consulta con el conocimiento cargado al arrancar."""
 
-    def evaluar(self, hechos: HechosConsulta) -> Sequence[Regla]:
-        """Devuelve las reglas de la base cargada cuyas condiciones satisfacen los hechos."""
+    def evaluar(self, datos: DatosConsulta) -> EvaluacionMotor:
+        """Evalúa la consulta en un entorno limpio y devuelve lo que dedujo cada nivel."""
         ...

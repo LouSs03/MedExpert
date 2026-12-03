@@ -1,0 +1,592 @@
+/* Formulario de consulta en cuatro pasos. Mobile-first: las reglas base son para celular y
+   los @media (min-width) amplían. Contraste medido (WCAG 2.1):
+   - #0B6FA4 sobre blanco 5.49:1; blanco sobre #0B6FA4 5.49:1; #0B6FA4 sobre #D8EEF9 4.58:1.
+   - #46555F sobre blanco 7.71:1, sobre #F6F9FB 7.29:1; #0F2430 sobre #29ABE2 6.10:1.
+   - Blanco sobre #29ABE2 da 2.62:1: por eso el azul vivo nunca lleva texto ni íconos blancos.
+   - #D9E2E8 sobre blanco da 1.31:1: solo para tarjetas y separadores; los controles llevan
+     borde #46555F (7.71:1), por encima del 3:1 que pide WCAG 1.4.11. */
+
+.pagina-consulta {
+  --azul: #0B6FA4;
+  --azul-oscuro: #095A85;
+  --azul-vivo: #29ABE2;
+  --azul-claro: #D8EEF9;
+  --tinta: #0F2430;
+  --texto: #46555F;
+  --borde: #D9E2E8;
+  --borde-control: #46555F;
+  --superficie: #F6F9FB;
+  --blanco: #FFFFFF;
+  --error: #C0392F;
+
+  /* Niveles de resultado: no cambian de color. El ámbar no alcanza 4.5:1 como texto sobre
+     blanco (2.24:1): se usa como fondo o borde, con texto en tinta encima (7.13:1). */
+  --nivel-orientar: #0B7A62;
+  --nivel-advertir: #D9A52E;
+  --nivel-derivar: #C0392F;
+
+  --radio-tarjeta: 24px;
+  --radio-control: 12px;
+  --radio-pildora: 999px;
+  --sombra-tarjeta: 0 18px 40px -30px rgba(11, 111, 164, 0.35);
+  --objetivo-tactil: 44px;
+
+  margin: 0;
+  min-height: 100vh;
+  /* Fondo un tono por debajo de la tarjeta blanca, para que esta se levante claramente. */
+  background: #E8F3FA;
+  color: var(--texto);
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.5;
+}
+
+.pagina-consulta *,
+.pagina-consulta *::before,
+.pagina-consulta *::after { box-sizing: border-box; }
+
+.pagina-consulta a { color: var(--azul); }
+.pagina-consulta a:hover { color: var(--azul-oscuro); }
+
+.pagina-consulta :focus-visible {
+  outline: 3px solid var(--azul);
+  outline-offset: 2px;
+}
+/* El encabezado recibe el foco por programa al cambiar de paso: no necesita anillo. */
+.pagina-consulta .paso-titulo:focus { outline: none; }
+
+/* ── Cabecera ──────────────────────────────────────────────────────────────── */
+
+.cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 16px;
+  background: var(--blanco);
+  border-bottom: 1px solid var(--borde);
+}
+
+.cabecera-marca {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--objetivo-tactil);
+  color: var(--tinta);
+  font-size: 18px;
+  font-weight: 800;
+  text-decoration: none;
+}
+.pagina-consulta .cabecera-marca { color: var(--tinta); }
+.cabecera-marca .icono-logo { width: 32px; height: 32px; }
+
+.cabecera-enlaces {
+  order: 3;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 4px;
+  width: 100%;
+}
+.cabecera-enlaces a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--objetivo-tactil);
+  padding: 0 10px;
+  border-radius: var(--radio-pildora);
+  color: var(--texto);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.pagina-consulta .cabecera-enlaces a { color: var(--texto); }
+.pagina-consulta .cabecera-enlaces a:hover { color: var(--azul); background: var(--superficie); }
+
+.cabecera-salir { margin-left: auto; }
+
+/* ── Tarjeta principal ─────────────────────────────────────────────────────── */
+
+.consulta { padding: 16px 16px 48px; }
+
+.tarjeta-consulta {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 24px 16px;
+  background: var(--blanco);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-tarjeta);
+  box-shadow: var(--sombra-tarjeta);
+  overflow: hidden; /* para que la cabecera de paso tintada herede las esquinas redondeadas */
+}
+
+/* ── Indicador de progreso ─────────────────────────────────────────────────── */
+
+/* Banda del indicador: una zona intencional dentro de la tarjeta, separada por una línea. */
+.progreso {
+  margin: -24px -16px 24px;
+  padding: 20px 16px 18px;
+  background: #F6F9FB;
+  border-bottom: 1px solid #E4EDF2;
+}
+
+.progreso-etiqueta {
+  margin: 0 0 14px;
+  color: var(--azul-oscuro);
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.progreso-pasos {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* El paso actual destaca por tamaño y halo, no por color. Todos los pasos tienen la misma altura
+   para que los círculos de distinto tamaño queden centrados sobre la línea. */
+.progreso-paso {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+}
+
+/* La línea que une cada círculo con el anterior; se colorea cuando el tramo ya se recorrió. */
+.progreso-paso + .progreso-paso::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: calc(50% + 14px);
+  left: calc(-50% + 14px);
+  height: 3px;
+  margin-top: -1.5px;
+  background: #D9E2E8;
+}
+.progreso-completado + .progreso-paso::before { background: var(--azul); }
+.progreso-paso.progreso-actual::before { right: calc(50% + 17px); }
+.progreso-actual + .progreso-paso::before { left: calc(-50% + 17px); }
+
+.progreso-circulo {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 2px solid #C6D4DC;
+  border-radius: 50%;
+  background: var(--blanco);
+  color: #67757E;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.progreso-completado .progreso-circulo {
+  border-color: var(--azul);
+  background: var(--azul);
+  color: var(--blanco);
+}
+.progreso-check { width: 16px; height: 16px; }
+
+.progreso-actual .progreso-circulo {
+  width: 34px;
+  height: 34px;
+  border-color: var(--blanco);
+  background: var(--azul);
+  color: var(--blanco);
+  font-size: 15px;
+  box-shadow: 0 0 0 5px rgba(11, 111, 164, 0.22);
+}
+
+/* ── Cuerpo del paso ───────────────────────────────────────────────────────── */
+
+.paso-titulo {
+  margin: 0 0 8px;
+  color: var(--tinta);
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.paso-apoyo {
+  margin: 0 0 24px;
+  color: var(--texto);
+  font-size: 16px;
+}
+
+/* ── Campos ────────────────────────────────────────────────────────────────── */
+
+.pagina-consulta fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+
+.campo { display: grid; gap: 6px; }
+
+.campo-etiqueta {
+  color: var(--tinta);
+  font-size: 15px;
+  font-weight: 700;
+}
+.campo-aclaracion { color: var(--texto); font-weight: 500; }
+
+.campo-control {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 44px 10px 14px;
+  border: 1.5px solid var(--borde-control);
+  border-radius: var(--radio-control);
+  background: var(--blanco)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 9l6 6 6-6' fill='none' stroke='%230F2430' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    no-repeat right 14px center / 18px;
+  color: var(--tinta);
+  font: inherit;
+  font-size: 16px; /* 16px evita el zoom automático de iOS al enfocar */
+  appearance: none;
+  cursor: pointer;
+}
+.campo-control:hover:not(:disabled) { border-color: var(--azul); }
+
+/* Deshabilitado hasta elegir el medicamento: texto guía legible (7.29:1 sobre la superficie). */
+.campo-control:disabled {
+  border-color: var(--borde);
+  background-color: var(--superficie);
+  color: var(--texto);
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+.campo-error {
+  margin: 0;
+  color: var(--error);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.campo-con-error .campo-control { border: 2px solid var(--error); }
+
+/* ── Paso 1: tarjetas de medicamentos ──────────────────────────────────────── */
+
+.tarjetas { display: grid; gap: 16px; }
+
+.pagina-consulta .tarjeta-medicamento {
+  position: relative;
+  padding: 16px;
+  border: 1px solid var(--borde);
+  border-radius: 16px;
+  background: var(--superficie);
+}
+
+/* float + width: la leyenda queda dentro de la caja en lugar de cortar el borde. */
+.tarjeta-titulo {
+  float: left;
+  width: 100%;
+  margin: 0 0 12px;
+  padding: 0;
+  color: var(--tinta);
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 44px;
+}
+.tarjeta-titulo + * { clear: both; }
+
+.boton-quitar {
+  position: absolute;
+  top: 16px;
+  right: 12px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--azul);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.boton-quitar:hover { color: var(--azul-oscuro); }
+.boton-quitar[hidden] { display: none; }
+
+.tarjeta-campos { display: grid; gap: 16px; clear: both; }
+.campos-dosis { display: grid; gap: 16px; }
+
+.pagina-consulta .boton.boton-agregar {
+  width: 100%;
+  margin-top: 16px;
+  border: 2px dashed var(--azul);
+  background: var(--blanco);
+  color: var(--azul);
+}
+.pagina-consulta .boton.boton-agregar:hover { background: var(--azul-claro); color: var(--azul-oscuro); }
+.pagina-consulta .boton-agregar[hidden] { display: none; }
+
+.campo-dias { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--borde); }
+
+/* ── Paso 2 y 3: grupos de casillas ────────────────────────────────────────── */
+
+.pagina-consulta .grupo { margin-bottom: 28px; }
+.pagina-consulta .grupo:last-of-type { margin-bottom: 0; }
+
+.grupo-pregunta {
+  margin: 0 0 12px;
+  padding: 0;
+  color: var(--tinta);
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.35;
+}
+.grupo-aclaracion { color: var(--texto); font-size: 15px; font-weight: 500; }
+
+.grupo .campo-error { margin-bottom: 10px; }
+.grupo-con-error .casillas,
+.grupo-con-error .casilla-ninguna { padding-left: 12px; border-left: 4px solid var(--error); }
+
+/* Todas las opciones visibles, sin acordeones ni cajas con scroll: una opción que no se ve es
+   una opción que no se marca. Una columna en celular; dos desde 640px (ver al final). */
+.casillas { display: grid; gap: 8px; }
+
+.casilla {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-control);
+  background: var(--blanco);
+  color: var(--tinta);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.casilla:hover { border-color: var(--azul); }
+/* Casilla propia: su borde #46555F (7.71:1) cumple el 3:1 de WCAG 1.4.11 en cualquier navegador;
+   marcada, fondo #0B6FA4 con la marca en blanco (5.49:1). La fila (borde #D9E2E8) es solo el área
+   táctil ampliada de la etiqueta, no el control. */
+.casilla input {
+  display: grid;
+  flex-shrink: 0;
+  place-content: center;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  border: 2px solid var(--borde-control);
+  border-radius: 6px;
+  background: var(--blanco);
+  appearance: none;
+  cursor: pointer;
+}
+.casilla input::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  background: var(--blanco);
+  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0, 43% 62%);
+  transform: scale(0);
+}
+.casilla input:checked { border-color: var(--azul); background: var(--azul); }
+.casilla input:checked::before { transform: scale(1); }
+@media (forced-colors: active) {
+  .casilla input { appearance: auto; }
+}
+.casilla:has(input:checked) { border-color: var(--azul); background: var(--azul-claro); }
+.casilla:has(input:focus-visible) { outline: 3px solid var(--azul); outline-offset: 2px; }
+.casilla input:focus-visible { outline: none; }
+
+/* «Ninguna» va separada del resto por una línea. */
+.casilla-ninguna { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--borde); }
+
+/* ── Paso 3: la leyenda es el encabezado de la página ─────────────────────── */
+
+.paso-leyenda { margin: 0; padding: 0; }
+
+/* ── Paso 4: resumen ───────────────────────────────────────────────────────── */
+
+.resumen-bloque { padding: 20px 0; border-top: 1px solid var(--borde); }
+.resumen-bloque:last-child { padding-bottom: 0; }
+
+.resumen-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.resumen-titulo { margin: 0; color: var(--tinta); font-size: 18px; font-weight: 800; }
+
+.resumen-editar {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 700;
+  text-underline-offset: 3px;
+}
+
+.resumen-medicamentos { display: grid; gap: 12px; margin: 0; padding-left: 24px; }
+.resumen-medicamento { padding-left: 4px; color: var(--tinta); }
+.resumen-medicamento::marker { font-weight: 800; }
+.resumen-medicamento-nombre { font-size: 17px; font-weight: 800; }
+
+.resumen-datos { display: grid; gap: 2px; margin: 6px 0 0; }
+.resumen-datos div { display: flex; flex-wrap: wrap; gap: 0 6px; }
+.resumen-datos dt { color: var(--texto); }
+.resumen-datos dt::after { content: ":"; }
+.resumen-datos dd { margin: 0; color: var(--tinta); font-weight: 600; }
+
+.resumen-lista { display: grid; gap: 4px; margin: 0; padding-left: 20px; color: var(--tinta); }
+
+/* ── Página provisional ────────────────────────────────────────────────────── */
+
+.enviada { text-align: center; }
+.enviada-icono { width: 48px; height: 48px; color: var(--azul); }
+.enviada .paso-titulo { margin-top: 12px; }
+.enviada-acciones { display: flex; flex-direction: column; gap: 12px; margin-top: 28px; }
+
+/* ── Página de resultado ───────────────────────────────────────────────────── */
+
+.resultado { border-top: 8px solid var(--borde); }
+.resultado-orientar { border-top-color: var(--nivel-orientar); }
+.resultado-advertir { border-top-color: var(--nivel-advertir); }
+.resultado-derivar { border-top-color: var(--nivel-derivar); }
+
+.resultado-etiqueta { margin: 0 0 12px; color: var(--texto); font-size: 14px; font-weight: 700; }
+
+/* 1. Veredicto. El nivel se distingue por la banda, el icono y las palabras, nunca solo color. */
+.veredicto { padding-bottom: 20px; }
+.veredicto:focus { outline: none; }
+.veredicto-icono { width: 44px; height: 44px; color: var(--nivel-derivar); }
+.resultado-orientar .veredicto-icono { color: var(--nivel-orientar); }
+/* El ámbar de la banda no alcanza 3:1 sobre blanco: el icono usa un ámbar más oscuro. */
+.resultado-advertir .veredicto-icono { color: #8A6100; }
+.veredicto-titular { margin: 10px 0 6px; color: var(--tinta); font-size: 26px; font-weight: 800; line-height: 1.2; }
+.veredicto-apoyo { margin: 0; color: var(--texto); font-size: 17px; }
+.veredicto-nivel { margin: 10px 0 0; color: var(--texto); font-size: 13px; font-weight: 700; }
+
+/* 2. Por qué: texto corrido en dos grupos; el primero lleva una barra del color del veredicto. */
+.por-que-grupo { padding: 20px 0; border-top: 1px solid var(--borde); }
+.por-que-grupo .grupo-titulo { margin-bottom: 12px; }
+.por-que-lista { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; color: var(--tinta); }
+.por-que-lista p { margin: 0; }
+.por-que-lista p + p { margin-top: 6px; }
+.por-que-grupo[data-grupo="importante"] .por-que-lista { padding-left: 14px; border-left: 4px solid var(--nivel-derivar); }
+.resultado-orientar .por-que-grupo[data-grupo="importante"] .por-que-lista { border-left-color: var(--nivel-orientar); }
+.resultado-advertir .por-que-grupo[data-grupo="importante"] .por-que-lista { border-left-color: var(--nivel-advertir); }
+.por-que-lista .por-que-sobre { color: var(--texto); font-size: 14px; font-weight: 700; }
+.por-que-lista .por-que-sobre + p { margin-top: 2px; }
+.por-que-lista .insignia-pendiente { display: table; }
+.insignia-pendiente {
+  display: inline-flex;
+  margin: 0 8px 4px 0;
+  padding: 2px 10px;
+  border: 1px dashed var(--tinta);
+  border-radius: var(--radio-pildora);
+  background: var(--blanco);
+  color: var(--tinta);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.grupo-titulo { margin: 0; color: var(--tinta); font-size: 19px; font-weight: 800; }
+/* 3 y 4. Lo que va a tomar (siempre) y Cómo tomarlo (solo ORIENTAR). */
+.bloque-uso { padding: 20px 0; border-top: 1px solid var(--borde); }
+.bloque-uso > .grupo-titulo { margin-bottom: 12px; }
+.uso-medicamento { padding: 14px 16px; border: 1px solid var(--borde); border-radius: var(--radio-control); background: var(--blanco); }
+.uso-medicamento + .uso-medicamento { margin-top: 12px; }
+.uso-titulo { margin: 0; color: var(--tinta); font-size: 17px; font-weight: 800; }
+.uso-frases { display: grid; gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; color: var(--tinta); }
+.uso-frases strong { font-weight: 800; }
+.uso-textos { display: grid; gap: 6px; margin: 8px 0 0; padding-left: 20px; color: var(--tinta); }
+.uso-fuente { margin: 8px 0 0; color: var(--texto); font-size: 14px; }
+
+/* ── Botones ───────────────────────────────────────────────────────────────── */
+
+.pagina-consulta .boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 24px;
+  border: 2px solid transparent;
+  border-radius: var(--radio-pildora);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.pagina-consulta .boton-principal {
+  border-color: var(--azul);
+  background: var(--azul);
+  color: var(--blanco);
+}
+.pagina-consulta .boton-principal:hover {
+  border-color: var(--azul-oscuro);
+  background: var(--azul-oscuro);
+  color: var(--blanco);
+}
+
+.pagina-consulta .boton-secundario {
+  border-color: var(--borde-control);
+  background: var(--blanco);
+  color: var(--tinta);
+}
+.pagina-consulta .boton-secundario:hover {
+  border-color: var(--azul);
+  color: var(--azul);
+}
+
+.pagina-consulta .cabecera-salir { min-height: var(--objetivo-tactil); padding: 0 18px; font-size: 15px; }
+
+/* ── Pie del paso ──────────────────────────────────────────────────────────── */
+
+.paso-pie {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 32px;
+  padding-top: 24px;
+  border-top: 1px solid var(--borde);
+}
+.paso-pie .boton { width: 100%; }
+
+/* ── Pantallas medianas y grandes ──────────────────────────────────────────── */
+
+@media (min-width: 600px) {
+  .cabecera { padding: 12px 24px; }
+  .consulta { padding: 20px 24px 64px; }
+  .tarjeta-consulta { padding: 32px 40px; }
+  .progreso { margin: -32px -40px 28px; padding: 24px 40px 20px; }
+  .paso-titulo { font-size: 28px; }
+
+  /* Visualmente «Atrás» a la izquierda y el principal a la derecha; en el DOM va primero
+     el principal para que Intro avance. */
+  .paso-pie { flex-direction: row-reverse; justify-content: space-between; }
+  .paso-pie .boton { width: auto; min-width: 140px; }
+
+  .pagina-consulta .tarjeta-medicamento { padding: 20px 24px; }
+  .boton-quitar { top: 20px; right: 16px; }
+  .campos-dosis { grid-template-columns: 1fr 1fr; }
+  .pagina-consulta .boton.boton-agregar { width: auto; }
+  .campo-dias .campo { max-width: 320px; }
+  .enviada-acciones { flex-direction: row; justify-content: center; }
+  .veredicto-titular { font-size: 32px; }
+}
+
+/* Dos columnas de casillas; «Ninguna» queda fuera de la rejilla, a ancho completo. */
+@media (min-width: 640px) {
+  .casillas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (min-width: 900px) {
+  .cabecera { flex-wrap: nowrap; padding: 14px 32px; }
+  .cabecera-enlaces { order: 0; width: auto; margin-left: auto; }
+  .cabecera-salir { margin-left: 8px; }
+}

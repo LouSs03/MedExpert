@@ -1,18 +1,18 @@
-"""FakeMotorInferencia: motor de inferencia de prueba sin CLIPS (Principio V)."""
+"""Dobles del motor de inferencia sin CLIPS (Principio V)."""
 
-from collections.abc import Sequence
+from domain.catalogo import DatosConsulta
+from domain.evaluacion import Abstraccion, EvaluacionMotor
 
-from domain.regla import Regla
-from domain.vocabulario import HechosConsulta
+EVALUACION_VACIA = EvaluacionMotor(abstraccion=Abstraccion(tomas=(), principios_activos=()))
 
 
-class FakeMotorInferencia:
-    """Devuelve siempre las reglas preconfiguradas y recuerda los hechos que recibió."""
+class MotorEnMemoria:
+    """Doble del puerto MotorInferencia: devuelve una evaluación fija y recuerda las consultas."""
 
-    def __init__(self, disparadas: Sequence[Regla] = ()) -> None:
-        self.disparadas = tuple(disparadas)
-        self.llamadas: list[HechosConsulta] = []
+    def __init__(self, evaluacion: EvaluacionMotor = EVALUACION_VACIA) -> None:
+        self.evaluacion = evaluacion
+        self.llamadas: list[DatosConsulta] = []
 
-    def evaluar(self, hechos: HechosConsulta) -> Sequence[Regla]:
-        self.llamadas.append(hechos)
-        return self.disparadas
+    def evaluar(self, datos: DatosConsulta) -> EvaluacionMotor:
+        self.llamadas.append(datos)
+        return self.evaluacion

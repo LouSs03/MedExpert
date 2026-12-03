@@ -79,9 +79,11 @@ def test_src_respeta_la_regla_de_dependencia() -> None:
         ("api/main.py", "import clips"),
         ("infrastructure/db/x.py", "import clips"),
         ("infrastructure/inference/x.py", "from sqlalchemy import text"),
-        ("api/esquemas.py", "import psycopg"),
+        ("api/aviso.py", "import psycopg"),
         ("infrastructure/config.py", "from api.main import create_app"),
         ("api/routers/consulta.py", "from infrastructure.db.engine import crear_engine"),
+        ("domain/evaluacion.py", "import clips"),
+        ("application/ports/motor_inferencia.py", "from clips import Environment"),
     ],
 )
 def test_detecta_cada_tipo_de_violacion(ruta: str, fuente: str) -> None:
@@ -92,12 +94,42 @@ def test_detecta_cada_tipo_de_violacion(ruta: str, fuente: str) -> None:
     "ruta, fuente",
     [
         ("domain/x.py", "from dataclasses import dataclass\nfrom domain.nivel import Nivel"),
-        ("application/x.py", "import logging\nfrom domain.regla import Regla"),
-        ("infrastructure/inference/x.py", "import clips\nfrom domain.regla import Regla"),
+        ("application/x.py", "import logging\nfrom domain.regla_motor import ReglaMotor"),
+        (
+            "infrastructure/inference/x.py",
+            "import clips\nfrom domain.regla_motor import ReglaMotor",
+        ),
         ("infrastructure/db/x.py", "from sqlmodel import Session"),
         ("api/dependencias.py", "from infrastructure.db.engine import get_session"),
-        ("api/routers/consulta.py", "from application.casos_uso import evaluar_consulta"),
+        ("api/routers/consulta.py", "from application.casos_uso import atender_consulta"),
     ],
 )
 def test_admite_las_dependencias_permitidas(ruta: str, fuente: str) -> None:
     assert violaciones(ruta, fuente) == []
+
+
+PROHIBIDOS_EN_EL_NUCLEO = ("clips", "infrastructure", "api", "sqlmodel", "sqlalchemy", "fastapi")
+
+
+@pytest.mark.parametrize("capa", ["domain", "application"])
+def test_el_nucleo_no_importa_clipspy_ni_infraestructura(capa: str) -> None:
+    """El motor de cinco niveles vive detrás del puerto: el núcleo nunca ve CLIPS."""
+    encontrados = [
+        f"{archivo.relative_to(SRC).as_posix()}: {modulo}"
+        for archivo in sorted((SRC / capa).rglob("*.py"))
+        for modulo in _imports(archivo.read_text(encoding="utf-8"))
+        if modulo.split(".")[0] in PROHIBIDOS_EN_EL_NUCLEO
+    ]
+    assert encontrados == []
+
+
+def test_el_puerto_del_motor_solo_usa_tipos_del_dominio() -> None:
+    from typing import get_type_hints
+
+    from application.ports.motor_inferencia import MotorInferencia
+
+    tipos = get_type_hints(MotorInferencia.evaluar)
+    assert {nombre: t.__module__ for nombre, t in tipos.items()} == {
+        "datos": "domain.catalogo",
+        "return": "domain.evaluacion",
+    }
