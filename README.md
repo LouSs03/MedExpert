@@ -4,7 +4,6 @@ Sistema experto basado en reglas para la **orientación preventiva sobre automed
 Prototipo académico desarrollado como tesis de pregrado.
 
 > **Prototipo académico: no reemplaza la consulta médica o farmacéutica.**
-> Este aviso aparece en todas las pantallas de la aplicación.
 
 ## Qué es y qué no es
 
@@ -20,9 +19,10 @@ tomar y su situación:
 Con eso devuelve:
 
 - un **nivel de orientación**: *Orientar*, *Advertir* o *Derivar al médico*;
-- los **mensajes aprobados** por un médico especialista, agrupados por medicamento;
-- la **explicación del razonamiento**: qué reglas se aplicaron, a qué medicamento y por qué subió
-  el nivel, con las cifras calculadas (por ejemplo, la dosis diaria y el umbral superado).
+- los **mensajes aprobados** por un médico especialista, ordenados por gravedad;
+- las **cifras calculadas** en frases (por ejemplo, cuánto suma al día y cuál es el máximo). Los
+  códigos de las reglas se registran, pero todavía no se muestran: irán en una vista de
+  explicabilidad aparte.
 
 Razona con un **motor de inferencia de cinco niveles** en CLIPS, por encadenamiento hacia
 adelante. La base de conocimiento tiene **34 reglas** validadas por un médico especialista,

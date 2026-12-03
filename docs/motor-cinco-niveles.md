@@ -90,18 +90,29 @@ y la aplicación no importan clipspy.
 
 ## Página de resultado
 
-Después de los mensajes de las reglas hay dos bloques:
+La página es para quien consulta: no muestra códigos de regla, niveles del motor ni qué regla
+subió el resultado. En orden:
 
-- **Lo que va a tomar**, siempre. Por cada medicamento: lo declarado en palabras («2 tabletas de
-  500 mg cada 6 horas, durante 5 días»), la dosis por toma, las tomas al día, la dosis diaria del
-  principio activo (indicando cuándo suma varios productos), el máximo diario aplicable y por qué
-  es ese («2250 mg, reducido por tercera edad», o «límite general»), y el intervalo mínimo
-  exigido. Son cifras del nivel 1 y de `limite_dosis`, no consejo. Las condiciones que bajaron el
-  máximo las calcula el nivel 1 junto con el umbral.
+- **Veredicto**: un titular en lenguaje llano («No encontramos ningún problema», «Consulte antes
+  de tomarlo» o «No lo tome por su cuenta»), una línea de apoyo y el nombre del nivel.
+- **Por qué**: los mensajes literales en dos grupos, «Lo más importante» (su nivel es el final) y
+  «Además, tenga en cuenta» (el resto), en el orden del nivel 5. Un grupo vacío no se dibuja. Los
+  mensajes del sistema van en el grupo de su nivel. Cada regla sale una vez; con varios
+  medicamentos se indica a cuáles se refiere.
+- **Lo que va a tomar**, siempre. Por cada medicamento, en frases: lo declarado («2 tabletas de
+  500 mg cada 6 horas, durante 5 días»), lo que suma al día, el máximo y por qué es ese («2250 mg
+  al día, reducido por tercera edad») y el intervalo mínimo. Si varios productos comparten
+  principio activo, la suma y el máximo se dicen una sola vez. En negrita, la cifra que causó el
+  veredicto. Son cifras del nivel 1 y de `limite_dosis`, no consejo.
 - **Cómo tomarlo**, solo si el nivel final es ORIENTAR. Muestra los textos de
   `medicamento_informacion` de cada medicamento, en orden, con su fuente. No se muestra en
   ADVERTIR ni en DERIVAR: explicar cómo tomar algo que el sistema acaba de desaconsejar es
   contradictorio. Un medicamento sin filas en esa tabla no aparece en el bloque.
+
+**Explicabilidad pendiente.** Los códigos de las reglas, las subidas por nivel y las cifras de cada
+hallazgo se conservan en el modelo de la página (`explicabilidad`) y los códigos viajan en
+`data-regla`, para una vista aparte que todavía no existe. Mientras no exista, la interfaz no
+cumple la parte de «mostrar los códigos» del Principio III de la constitución ni FR-010.
 
 ## Huecos conocidos
 
