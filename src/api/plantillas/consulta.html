@@ -1,13 +1,11 @@
 {% extends "base.html" %}
 {% import "_iconos.html" as i %}
 {% block titulo %}{{ progreso.etiqueta }}{% endblock %}
-{% block estilos %}<link rel="stylesheet" href="{{ url_for('estaticos', path='consulta.css') }}">{% endblock %}
+{% block estilos %}<link rel="stylesheet" href="{{ url_for('estaticos', path='consulta.css') }}?v={{ v_estaticos }}">{% endblock %}
 {% block clase_pagina %}pagina-consulta{% endblock %}
 
 {% block pagina %}
 {% include "_cabecera_consulta.html" %}
-
-{% include "_aviso.html" %}
 
 <main class="consulta">
   <div class="tarjeta-consulta">
@@ -53,4 +51,4 @@
 </main>
 {% endblock %}
 
-{% block scripts %}<script src="{{ url_for('estaticos', path='consulta.js') }}" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('estaticos', path='consulta.js') }}?v={{ v_estaticos }}" defer></script>{% endblock %}

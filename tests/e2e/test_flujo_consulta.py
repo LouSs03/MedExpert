@@ -32,21 +32,23 @@ def _filas(engine: Engine, sql: str, **parametros: Any) -> list[tuple[Any, ...]]
         return [tuple(f) for f in conexion.execute(text(sql), parametros).all()]
 
 
-def _aviso(page: Page) -> None:
-    expect(page.locator("#aviso")).to_have_text(AVISO)
+def _sin_aviso(page: Page) -> None:
+    """El enunciado de prototipo académico no aparece en ninguna vista."""
+    expect(page.locator("#aviso")).to_have_count(0)
+    expect(page.locator("body")).not_to_contain_text(AVISO)
 
 
 def _siguiente(page: Page, paso: int) -> None:
     page.click("[data-principal]")
     page.wait_for_url(re.compile(rf"/consulta/paso/{paso}"))
-    _aviso(page)
+    _sin_aviso(page)
     expect(page.locator("#titulo-paso")).to_be_focused()
 
 
 def _paso_1(page: Page, servidor: str) -> None:
     """Paracetamol 2 tabletas de 500 mg cada 8 h y Panadol 1 de 500 mg cada 6 h, más de 10 días."""
     page.goto(f"{servidor}/consulta/paso/1")
-    _aviso(page)
+    _sin_aviso(page)
     expect(page.locator("#titulo-paso")).to_be_focused()
     page.select_option("#medicamento_1", "PARACETAMOL")
     page.select_option("#dosis_1", label="500 mg (2 tabletas)")
@@ -97,16 +99,19 @@ def test_recorrido_completo_registra_la_consulta(
     expect(resultado).to_have_attribute("data-consulta-persistida", "true")
     expect(resultado).to_have_attribute("data-nivel", "DERIVAR")
     expect(page.locator("#nivel")).to_contain_text("Derivar al médico")
-    # N3-01 una vez en el grupo de cada medicamento, con sus cifras; duplicación y días aparte.
-    for medicamento in ("PARACETAMOL", "PANADOL"):
-        grupo = page.locator(f'[data-medicamento="{medicamento}"]')
-        expect(grupo.locator('[data-regla="N3-01"]')).to_have_count(1)
-        expect(grupo).to_contain_text("5000 mg")
-    general = page.locator('[data-medicamento="CONSULTA"]')
-    expect(general.locator('[data-regla="N3-02"]')).to_have_count(1)
-    expect(general.locator('[data-regla="N4-01"]')).to_have_count(1)
-    expect(page.locator("#explicacion")).to_contain_text("Por qué ves esto")
-    _aviso(page)
+    # Cada regla una sola vez: N3-01 atribuida a ambos; duplicación y días, a la consulta.
+    n3_01 = page.locator('[data-regla="N3-01"]')
+    expect(n3_01).to_have_count(1)
+    expect(n3_01).to_have_attribute("data-medicamento", "PARACETAMOL PANADOL")
+    for general in ("N3-02", "N4-01"):
+        expect(page.locator(f'[data-regla="{general}"]')).to_have_attribute(
+            "data-medicamento", "CONSULTA"
+        )
+    expect(page.locator('[data-grupo="importante"] [data-regla="N3-01"]')).to_have_count(1)
+    expect(page.locator("#lo-que-va-a-tomar")).to_contain_text("5000 mg de paracetamol al día")
+    # Ningún código de regla a la vista.
+    assert not re.search(r"\bN\d-\d\d\b", resultado.inner_text())
+    _sin_aviso(page)
     ((consulta_id, dias, nivel),) = _filas(
         engine_pruebas,
         "select id, dias_tratamiento, nivel_resultado from consulta where creado_en >= :t",
@@ -261,7 +266,6 @@ def test_en_celular_ninguna_pantalla_desborda(browser: Browser, servidor: str, i
     page = contexto.new_page()
 
     def revisar() -> None:
-        _aviso(page)
         assert not page.evaluate(
             "document.documentElement.scrollWidth > document.documentElement.clientWidth"
         ), page.url
@@ -320,10 +324,11 @@ def test_caso_benigno_orienta_y_muestra_como_tomarlo(
     resultado = page.locator("#resultado")
     expect(resultado).to_have_attribute("data-nivel", "ORIENTAR")
     expect(resultado).to_have_attribute("data-sin-regla", "false")
-    expect(page.locator('[data-medicamento="CONSULTA"] [data-regla="N5-01"]')).to_have_count(1)
+    expect(page.locator('[data-regla="N5-01"][data-medicamento="CONSULTA"]')).to_have_count(1)
+    expect(page.locator("#nivel")).to_contain_text("No encontramos ningún problema")
     tomar = page.locator('#lo-que-va-a-tomar [data-tomar="PARACETAMOL"]')
     expect(tomar).to_contain_text("1 tableta de 500 mg cada 6 horas, durante 1 día")
-    expect(tomar).to_contain_text("3000 mg, límite general")
+    expect(tomar).to_contain_text("El máximo para usted es 3000 mg al día")
     textos = [
         t
         for (t,) in _filas(

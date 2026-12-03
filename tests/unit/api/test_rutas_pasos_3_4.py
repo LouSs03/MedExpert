@@ -223,13 +223,18 @@ def test_enviar_evalua_registra_y_muestra_el_resultado() -> None:
     assert respuesta.status_code == 200
     assert respuesta.headers["X-Consulta-Persistida"] == "true"
     html = respuesta.text
-    assert re.search(r'<p id="aviso"[^>]*>', html)
+    assert 'id="aviso"' not in html
+    assert AVISO not in _texto(html)
     assert re.search(
         r'<section id="resultado"[^>]*data-nivel="DERIVAR"[^>]*data-consulta-persistida="true"',
         html,
     )
-    nivel = re.search(r'<h1 id="nivel".*?</h1>', html, re.S)
-    assert nivel and "Derivar al médico" in _texto(nivel.group(0))
+    nivel = re.search(r'<div id="nivel".*?</div>', html, re.S)
+    assert nivel
+    assert _texto(nivel.group(0)) == (
+        "Resultado de su consulta No lo tome por su cuenta Este caso debe evaluarlo un "
+        "profesional. Nivel: Derivar al médico"
+    )
     assert 'id="mensajes-sistema"' not in html
     ((_, datos, resolucion),) = registro.registradas
     assert (resolucion.nivel, resolucion.reglas_en_orden) == (Nivel.DERIVAR, (1, 2, 3))
@@ -242,53 +247,102 @@ def test_enviar_evalua_registra_y_muestra_el_resultado() -> None:
     assert [s.codigo for s in datos.sintomas] == ["FIEBRE", "DOLOR_CABEZA"]
 
 
-@pytest.mark.parametrize("medicamento", ["PARACETAMOL", "PANADOL"])
-def test_el_umbral_sale_una_vez_por_medicamento_con_sus_cifras(medicamento: str) -> None:
-    html = _enviar(_cliente(), CONSULTA).text
-
-    grupo = _seccion(html, f'data-medicamento="{medicamento}"')
-    assert grupo.count('data-regla="X3-1"') == 1
-    texto = _texto(grupo)
-    assert "Mensaje de prueba de X3-1." in texto  # el texto de la regla, sin cambios
-    assert "Dosis diaria calculada de paracetamol 5000 mg" in texto
-    assert "Umbral superado 3000 mg al día" in texto
-    assert 'data-regla="X2-1"' in grupo  # paracetamol con embarazo
-    assert "X4-1" not in grupo  # los días no son de un medicamento
-
-
-def test_los_hallazgos_generales_van_en_su_grupo() -> None:
-    html = _enviar(_cliente(), CONSULTA).text
-
-    general = _seccion(html, 'data-medicamento="CONSULTA"')
-    assert "La consulta en conjunto" in _texto(general)
-    assert re.findall(r'data-regla="([\w-]+)"', general) == ["X4-1"]
-    assert "Días declarados más de 10" in _texto(general)
-
-
-def test_explicacion_y_metricas_reales() -> None:
-    html = _enviar(_cliente(), CONSULTA).text
-
-    explicacion = re.search(r'<div id="explicacion".*?</div>', html, re.S)
-    assert explicacion
-    texto = _texto(explicacion.group(0))
-    assert "Por qué ves esto" in texto
-    assert "Se aplicaron 3 reglas validadas" in texto
-    assert "X3-1 Paracetamol y Panadol" in texto
-    assert "X4-1 la consulta en conjunto" in texto
-    assert "En el nivel 2 del motor el resultado quedó en Orientar por X2-1." in texto
-    assert (
-        "En el nivel 3 del motor el resultado subió de Orientar a Derivar al médico por X3-1."
-        in texto
+def _grupo(html: str, clave: str) -> str:
+    """Contenido de un grupo de «Por qué» (vacío si el grupo no se dibuja)."""
+    encontrado = re.search(
+        rf'<div class="por-que-grupo" data-grupo="{clave}">.*?</div>', html, re.S
     )
-    assert (
-        "El nivel final es el más restrictivo de todos los hallazgos: Derivar al médico." in texto
-    )
-    metricas = re.search(r'<dl class="metricas">.*?</dl>', html, re.S)
-    assert metricas
-    texto_metricas = _texto(metricas.group(0))
-    assert "Reglas aplicadas 3" in texto_metricas
-    assert "Paracetamol: 5000 mg al día" in texto_metricas
-    assert "Días declarados más de 10" in texto_metricas
+    return encontrado.group(0) if encontrado else ""
+
+
+def test_por_que_agrupa_por_gravedad_y_cada_regla_sale_una_vez() -> None:
+    """Final DERIVAR: X3-1 (DERIVAR) es lo más importante; X2-1 y X4-1 (ORIENTAR), lo demás."""
+    html = _enviar(_cliente(), CONSULTA).text
+
+    importante, ademas = _grupo(html, "importante"), _grupo(html, "ademas")
+    assert re.findall(r'data-regla="([\w-]+)"', importante) == ["X3-1"]
+    assert re.findall(r'data-regla="([\w-]+)"', ademas) == ["X2-1", "X4-1"]
+    assert "Lo más importante" in _texto(importante)
+    assert "Además, tenga en cuenta" in _texto(ademas)
+    # El texto de la regla, sin cambios y una sola vez aunque aplique a dos medicamentos.
+    assert _texto(html).count("Mensaje de prueba de X3-1.") == 1
+    assert re.search(r'data-regla="X3-1"[^>]*data-medicamento="PARACETAMOL PANADOL"', html)
+    assert "Sobre Paracetamol y Panadol:" in _texto(importante)
+    # Los mensajes generales no se atribuyen a ningún medicamento.
+    assert re.search(r'data-regla="X4-1"[^>]*data-medicamento="CONSULTA"', html)
+    assert "Sobre" not in _texto(ademas).split("Mensaje de prueba de X4-1.")[0].split("X2-1.")[-1]
+
+
+def test_un_grupo_vacio_no_se_dibuja() -> None:
+    html = _enviar(_cliente(conocimiento=replace(CONOCIMIENTO, reglas=(LIMITE,))), CONSULTA).text
+
+    assert _grupo(html, "importante")
+    assert not _grupo(html, "ademas")
+    assert "Además, tenga en cuenta" not in html
+
+
+def test_con_un_solo_medicamento_no_hace_falta_decir_a_cual_se_refiere() -> None:
+    html = _enviar(_cliente(), [(k, v) for k, v in CONSULTA if not k.endswith("_2")]).text
+
+    assert "por-que-sobre" not in html
+
+
+def test_la_pagina_no_muestra_codigos_ni_jerga_del_motor() -> None:
+    html = _enviar(_cliente(), CONSULTA).text
+
+    visible = _texto(re.search(r'<section id="resultado".*</main>', html, re.S).group(0))  # type: ignore[union-attr]
+    # Los mensajes de prueba nombran su código; se quitan para buscar códigos en la interfaz.
+    interfaz = re.sub(r"Mensaje de prueba de X\d-\d\.", "", visible)
+    assert not re.search(r"\bX\d-\d", interfaz), "se ve un código de regla"
+    for ausente in (
+        "Por qué ves esto",
+        "Reglas aplicadas",
+        "del motor",
+        "regla validada",
+        "reglas validadas",
+        "Umbral",
+        "Dosis diaria calculada",
+    ):
+        assert ausente not in visible, ausente
+    assert 'class="insignia-nivel' not in html
+    assert 'class="metricas"' not in html
+
+
+def test_cada_cifra_se_dice_una_sola_vez_aunque_dos_productos_compartan_principio() -> None:
+    html = _enviar(_cliente(), CONSULTA).text
+
+    visible = _texto(re.search(r'<section id="resultado".*</main>', html, re.S).group(0))  # type: ignore[union-attr]
+    assert visible.count("5000 mg") == 1
+    assert visible.count("3000 mg") == 1
+
+
+def test_los_datos_de_explicabilidad_se_conservan_en_el_modelo_sin_dibujarse() -> None:
+    respuesta = _enviar(_cliente(), CONSULTA)
+
+    explicacion = respuesta.context["explicabilidad"]  # type: ignore[attr-defined]
+    assert explicacion["aplicadas"] == [
+        ("X3-1", "Paracetamol y Panadol"),
+        ("X2-1", "Paracetamol y Panadol"),
+        ("X4-1", "la consulta en conjunto"),
+    ]
+    assert [
+        (s["nivel_motor"], s["desde"], s["hasta"], s["reglas"]) for s in explicacion["subidas"]
+    ] == [
+        (2, None, "Orientar", "X2-1"),
+        (3, "Orientar", "Derivar al médico", "X3-1"),
+    ]
+    assert explicacion["metricas"] == {
+        "reglas": 3,
+        "dosis": [("Paracetamol", "5000 mg al día")],
+        "dias": "más de 10",
+    }
+    cifras = [h["cifras"] for h in explicacion["hallazgos"] if h["codigo"] == "X3-1"]
+    assert cifras[0] == [
+        ("Dosis diaria calculada de paracetamol", "5000 mg"),
+        ("Umbral superado", "3000 mg al día"),
+    ]
+    assert len(cifras) == 2  # una por medicamento
+    assert "X3-1 Paracetamol" not in respuesta.text
 
 
 def test_sin_ninguna_regla_deriva_con_el_mensaje_del_sistema() -> None:
@@ -299,10 +353,10 @@ def test_sin_ninguna_regla_deriva_con_el_mensaje_del_sistema() -> None:
     assert re.search(
         r'<section id="resultado"[^>]*data-nivel="DERIVAR"[^>]*data-sin-regla="true"', html
     )
-    aside = re.search(r'<aside id="mensajes-sistema".*?</aside>', html, re.S)
+    aside = re.search(r'<section id="mensajes-sistema".*?</section>', html, re.S)
     assert aside and TEXTO_COMBINACION_NO_CUBIERTA in _texto(aside.group(0))
-    assert "Ninguna regla validada aplica a este medicamento." in _texto(html)
-    assert "Ninguna regla validada se aplicó a esta combinación" in _texto(html)
+    assert TEXTO_COMBINACION_NO_CUBIERTA in _texto(_grupo(html, "importante"))
+    assert not _grupo(html, "ademas")
     assert "data-regla" not in html
 
 
@@ -337,7 +391,8 @@ def test_sin_motor_el_envio_responde_503() -> None:
     respuesta = _enviar(_cliente(conocimiento=None), CONSULTA)
 
     assert respuesta.status_code == 503
-    assert AVISO in _texto(respuesta.text)
+    assert AVISO not in _texto(respuesta.text)
+    assert "no está disponible" in _texto(respuesta.text)
 
 
 def test_la_pagina_de_resultado_tiene_cabecera_y_vuelta_al_inicio() -> None:
@@ -354,7 +409,7 @@ def test_la_salvaguarda_se_muestra_con_su_distintivo_y_su_atributo() -> None:
     html = _enviar(_cliente(), con_diarrea).text
 
     assert re.search(r'<section id="resultado"[^>]*data-salvaguarda="true"', html)
-    aside = re.search(r'<aside id="mensajes-sistema".*?</aside>', html, re.S)
+    aside = re.search(r'<section id="mensajes-sistema".*?</section>', html, re.S)
     assert aside
     mensaje = re.search(
         r'<p class="mensaje-sistema"[^>]*data-sintoma="DIARREA">.*?</p>', aside.group(0), re.S
@@ -385,12 +440,13 @@ def test_medicamento_sin_limite_deriva_con_su_mensaje_y_atributo() -> None:
         ("sintomas", "DOLOR_CABEZA"),
     ]  # fmt: skip
 
-    html = _enviar(_cliente(conocimiento=sin_limite), pares).text
+    respuesta = _enviar(_cliente(conocimiento=sin_limite), pares)
+    html = respuesta.text
 
     assert re.search(
         r'<section id="resultado"[^>]*data-nivel="DERIVAR"[^>]*data-sin-regla="false"', html
     )
-    aside = re.search(r'<aside id="mensajes-sistema".*?</aside>', html, re.S)
+    aside = re.search(r'<section id="mensajes-sistema".*?</section>', html, re.S)
     assert aside
     mensaje = re.search(
         r'<p class="mensaje-sistema"[^>]*data-medicamento="IBUPROFENO">.*?</p>',
@@ -404,11 +460,12 @@ def test_medicamento_sin_limite_deriva_con_su_mensaje_y_atributo() -> None:
         "De Ibuprofeno no se conocen todavía sus límites de dosis en la base de conocimiento "
         "validada. Consulte a un médico o farmacéutico."
     ) in texto
-    assert "Máximo diario aplicable No registrado" in _uso(html, 'data-tomar="IBUPROFENO"')
-    # La subida del nivel 4 nombra la salvaguarda de verificación.
-    explicacion = re.search(r'<div id="explicacion".*?</div>', html, re.S)
-    assert explicacion
-    assert "la salvaguarda de verificación (Ibuprofeno)" in _texto(explicacion.group(0))
+    assert "El máximo para usted no está registrado" in _uso(html, 'data-tomar="IBUPROFENO"')
+    assert "<strong>no está registrado</strong>" in html
+    # La subida del nivel 4 nombra la salvaguarda de verificación (modelo, no se dibuja).
+    subidas = respuesta.context["explicabilidad"]["subidas"]  # type: ignore[attr-defined]
+    assert "la salvaguarda de verificación (Ibuprofeno)" in [s["reglas"] for s in subidas]
+    assert "salvaguarda de verificación" not in html
 
 
 def test_sin_reglas_la_pagina_muestra_los_dos_mensajes_en_orden() -> None:
@@ -419,12 +476,15 @@ def test_sin_reglas_la_pagina_muestra_los_dos_mensajes_en_orden() -> None:
     assert re.search(
         r'<section id="resultado"[^>]*data-sin-regla="true"[^>]*data-salvaguarda="true"', html
     )
-    aside = re.search(r'<aside id="mensajes-sistema".*?</aside>', html, re.S)
+    aside = re.search(r'<section id="mensajes-sistema".*?</section>', html, re.S)
     assert aside
     assert re.findall(r'data-tipo="(\w+)"', aside.group(0)) == [
         "COMBINACION_NO_CUBIERTA",
         "SINTOMA_NO_CUBIERTO",
     ]
+    # La combinación es de nivel Derivar (importante); la cobertura, de Advertir (lo demás).
+    assert "COMBINACION_NO_CUBIERTA" in _grupo(html, "importante")
+    assert "SINTOMA_NO_CUBIERTO" in _grupo(html, "ademas")
 
 
 # ── Lo que va a tomar y Cómo tomarlo ──────────────────────────────────────────
@@ -446,9 +506,10 @@ BENIGNO = [
 
 
 def _uso(html: str, atributo: str) -> str:
-    encontrado = re.search(rf'<div class="uso-medicamento" {atributo}.*?</dl>', html, re.S)
+    encontrado = re.search(rf'<div class="uso-medicamento" {atributo}.*?</ul>', html, re.S)
     assert encontrado, atributo
-    return _texto(encontrado.group(0))
+    # Las negritas no separan palabras: se quitan sin dejar espacio.
+    return _texto(re.sub(r"</?strong>", "", encontrado.group(0)))
 
 
 def test_lo_que_va_a_tomar_se_ve_siempre_con_las_cifras_del_nivel_1() -> None:
@@ -458,11 +519,18 @@ def test_lo_que_va_a_tomar_se_ve_siempre_con_las_cifras_del_nivel_1() -> None:
     assert re.search(r'<section id="lo-que-va-a-tomar"', html)
     assert _uso(html, 'data-tomar="PARACETAMOL"') == (
         "Paracetamol 2 tabletas de 500 mg cada 8 horas, durante más de 10 días "
-        "Dosis por toma: 1000 mg Tomas al día: 3 "
-        "Dosis diaria de paracetamol: 5000 mg, suma de Paracetamol y Panadol "
-        "Máximo diario aplicable: 3000 mg, límite general Intervalo mínimo exigido: 6 horas"
-    ).replace(": ", " ")
-    assert "1 tableta de 500 mg cada 6 horas" in _uso(html, 'data-tomar="PANADOL"')
+        "Junto con Panadol, esto suma 5000 mg de paracetamol al día "
+        "El máximo para usted es 3000 mg al día Debe dejar al menos 6 horas entre tomas"
+    )
+    assert _uso(html, 'data-tomar="PANADOL"') == (
+        "Panadol 1 tableta de 500 mg cada 6 horas, durante más de 10 días "
+        "Lo que suma al día y su máximo están en Paracetamol, porque también contiene "
+        "paracetamol Debe dejar al menos 6 horas entre tomas"
+    )
+    # En negrita solo lo que causó el veredicto: la suma y el máximo superado, no el intervalo.
+    assert "<strong>5000 mg de paracetamol al día</strong>" in html
+    assert "<strong>3000 mg al día</strong>" in html
+    assert "<strong>6 horas</strong>" not in html
     assert 'id="como-tomarlo"' not in html  # nivel final DERIVAR
 
 
@@ -474,21 +542,24 @@ def test_orientar_muestra_como_tomarlo_en_orden_y_el_maximo_reducido() -> None:
     assert re.search(
         r'<section id="resultado"[^>]*data-nivel="ORIENTAR"[^>]*data-sin-regla="false"', html
     )
-    assert 'data-regla="X5-1"' in _seccion(html, 'data-medicamento="CONSULTA"')
+    assert re.search(r'data-regla="X5-1"[^>]*data-medicamento="CONSULTA"', html)
+    assert "No encontramos ningún problema" in _texto(html)
     tomar = _uso(html, 'data-tomar="PARACETAMOL"')
     assert "1 tableta de 500 mg cada 6 horas, durante 1 día" in tomar
-    assert "Dosis diaria de paracetamol 2000 mg Máximo" in tomar
-    assert "Máximo diario aplicable 2250 mg, reducido por tercera edad" in tomar
+    assert "Esto suma 2000 mg al día" in tomar
+    assert "El máximo para usted es 2250 mg al día, reducido por tercera edad" in tomar
+    assert "<strong>" not in html  # en Orientar no hay cifra que cause el veredicto
     como = re.search(r'<section id="como-tomarlo".*?</section>', html, re.S)
     assert como
     assert _texto(como.group(0)) == (
         "Cómo tomarlo Paracetamol Uso de prueba 1 de paracetamol. "
         "Uso de prueba 2 de paracetamol. Fuente: Fuente de prueba A"
     )
-    # Los bloques van después de los mensajes de las reglas y antes de la explicación.
+    # Veredicto, por qué, lo que va a tomar, cómo tomarlo y los botones, en ese orden.
+    assert html.index('id="nivel"') < html.index('data-regla="X5-1"')
     assert html.index('data-regla="X5-1"') < html.index('id="lo-que-va-a-tomar"')
     assert html.index('id="lo-que-va-a-tomar"') < html.index('id="como-tomarlo"')
-    assert html.index('id="como-tomarlo"') < html.index('id="explicacion"')
+    assert html.index('id="como-tomarlo"') < html.index("Hacer otra consulta")
 
 
 @pytest.mark.parametrize("nivel", [Nivel.ADVERTIR, Nivel.DERIVAR])
@@ -517,4 +588,5 @@ def test_un_medicamento_sin_informacion_de_uso_no_aparece_en_como_tomarlo() -> N
     assert 'data-nivel="ORIENTAR"' in html
     assert 'data-como-tomar="PARACETAMOL"' in html
     assert 'data-como-tomar="CETIRIZINA"' not in html
-    assert "Máximo diario aplicable 20 mg, límite general" in _uso(html, 'data-tomar="CETIRIZINA"')
+    cetirizina = _uso(html, 'data-tomar="CETIRIZINA"')
+    assert "El máximo para usted es 20 mg al día Debe" in cetirizina  # general: sin motivo

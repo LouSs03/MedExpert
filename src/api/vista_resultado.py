@@ -1,53 +1,55 @@
 """Contexto de la página de resultado del motor de cinco niveles.
 
-Ningún texto clínico se escribe aquí: los mensajes salen de regla_mensaje (vía el hallazgo) y el
-de combinación no cubierta es el texto del sistema que ya existía. Este módulo solo pone
-etiquetas de interfaz (qué significa cada nivel, qué mide cada cifra) y arma la explicación con
-datos reales del motor.
+La página es para quien consulta: dice si debe preocuparse y por qué, en lenguaje llano. No
+muestra códigos de regla, niveles del motor ni qué regla subió el resultado. Esos datos se
+conservan en la clave `explicabilidad` para la vista de explicabilidad, que aún no existe.
 
-Dos bloques después de los mensajes de las reglas:
-- «Lo que va a tomar», siempre: cifras del nivel 1 y de limite_dosis, no consejo.
-- «Cómo tomarlo», solo si el nivel final es ORIENTAR: los textos de medicamento_informacion, en
-  orden. En ADVERTIR o DERIVAR no se muestra: explicar cómo tomar algo que el sistema acaba de
-  desaconsejar sería contradictorio.
+Ningún texto clínico se escribe aquí: los mensajes salen de regla_mensaje (vía el hallazgo) y los
+del sistema ya estaban definidos. Este módulo solo pone textos de interfaz (en «usted»).
+
+Orden de la página:
+1. Veredicto: titular, apoyo y nombre del nivel.
+2. Por qué: los mensajes en dos grupos, «Lo más importante» (nivel igual al final) y «Además,
+   tenga en cuenta» (el resto), en el orden del nivel 5. Un grupo vacío no se dibuja.
+3. «Lo que va a tomar»: cada cifra una sola vez, en frases; en negrita la que causó el veredicto.
+4. «Cómo tomarlo», solo si el nivel final es ORIENTAR: explicar cómo tomar algo que el sistema
+   acaba de desaconsejar sería contradictorio.
 """
 
 from decimal import Decimal
 from typing import Any
 
 from api.formulario import DIAS_MAS_DE_MAXIMO, DIAS_MAXIMO_LISTADO
-from api.vista_pasos import etiqueta_frecuencia, etiqueta_presentacion
 from application.casos_uso.atender_consulta import ResultadoConsulta
 from domain.catalogo import DatosConsulta, TomaMedicamento
 from domain.conocimiento import ConocimientoMotor
-from domain.evaluacion import Abstraccion, Cifra, Hallazgo, TipoCifra
-from domain.mensajes_sistema import enumerar
+from domain.evaluacion import Cifra, EvaluacionMotor, Hallazgo, TipoCifra
+from domain.mensajes_sistema import MensajeSistema, TipoMensajeSistema, enumerar
 from domain.nivel import Nivel
 
-# (complemento del título, párrafo). Textos de interfaz ya aprobados: explican el nivel.
-ENCABEZADOS = {
+VEREDICTOS = {
     Nivel.ORIENTAR: (
-        "lee las recomendaciones",
-        "Las reglas aplicadas permiten orientarte en este caso. Lee las recomendaciones antes de "
-        "tomar el medicamento.",
+        "No encontramos ningún problema",
+        "Con lo que nos indicó no hay conflictos. Aun así, revise las indicaciones de abajo.",
     ),
     Nivel.ADVERTIR: (
-        "consulta antes de usar",
-        "Las reglas aplicadas piden precaución en este caso. Lee las recomendaciones y consulta a "
-        "un médico o farmacéutico antes de usar el medicamento.",
+        "Consulte antes de tomarlo",
+        "Hay algo que conviene revisar con un médico o farmacéutico.",
     ),
-    Nivel.DERIVAR: (
-        "acude a un profesional",
-        "Las reglas aplicadas indican que este caso debe evaluarlo un médico.",
-    ),
+    Nivel.DERIVAR: ("No lo tome por su cuenta", "Este caso debe evaluarlo un profesional."),
 }
-ENCABEZADO_SIN_REGLA = (
-    "caso no cubierto",
-    "Ninguna regla validada cubre esta combinación, así que el sistema no da una orientación "
-    "propia y te remite a un médico.",
-)
+"""(titular, apoyo) por nivel. El sistema informa; nunca dice que se puede tomar algo."""
+NIVEL_DE_MENSAJE_SISTEMA = {
+    TipoMensajeSistema.COMBINACION_NO_CUBIERTA: Nivel.DERIVAR,
+    TipoMensajeSistema.MEDICAMENTO_NO_VERIFICADO: Nivel.DERIVAR,
+    TipoMensajeSistema.SINTOMA_NO_CUBIERTO: Nivel.ADVERTIR,
+}
+"""Nivel que aporta cada mensaje del sistema: decide en qué grupo de «Por qué» se muestra."""
 GENERAL = "CONSULTA"
-"""data-medicamento del grupo de hallazgos que no son de un medicamento concreto."""
+"""data-medicamento de los mensajes que no son de un medicamento concreto."""
+
+Frase = list[tuple[str, bool]]
+"""Una frase como trozos (texto, en negrita)."""
 
 
 def _numero(valor: Decimal) -> str:
@@ -81,58 +83,165 @@ def _dias_en_palabras(dias: int) -> str:
     return f"{_dias(dias)} {'día' if dias == 1 else 'días'}"
 
 
-def _lo_declarado(toma: TomaMedicamento, dias: int) -> str:
+def _trozos(*trozos: str | tuple[str, bool]) -> Frase:
+    return [(t, False) if isinstance(t, str) else t for t in trozos]
+
+
+def _cifras_causantes(evaluacion: EvaluacionMotor) -> set[tuple[str, str]]:
+    """(dato, referente) de las cifras que provocaron el veredicto, para destacarlas.
+
+    Son las de los hallazgos cuyo nivel es el final. Con ORIENTAR no hay nada que «provoque» el
+    veredicto, así que no se destaca nada.
+    """
+    resolucion = evaluacion.resolucion
+    if resolucion.nivel is Nivel.ORIENTAR:
+        return set()
+    causantes: set[tuple[str, str]] = set()
+    principios = {p.codigo: p for p in evaluacion.abstraccion.principios_activos}
+    for hallazgo in evaluacion.hallazgos:
+        if hallazgo.nivel is not resolucion.nivel:
+            continue
+        medicamento = hallazgo.medicamento or ""
+        for cifra in hallazgo.cifras:
+            referente = cifra.referente or ""
+            if cifra.tipo is TipoCifra.DOSIS_DIARIA:
+                causantes.add(("total", referente))
+            elif cifra.tipo is TipoCifra.UMBRAL:
+                # Si la regla compara con otro número, el máximo de la persona no fue la causa.
+                principio = principios.get(referente)
+                if principio is not None and cifra.valor == principio.umbral_mg:
+                    causantes.add(("maximo", referente))
+            elif cifra.tipo in (TipoCifra.FRECUENCIA, TipoCifra.INTERVALO_MINIMO):
+                causantes.add(("intervalo", medicamento))
+            elif cifra.tipo is TipoCifra.PRESENTACION_MG:
+                causantes.add(("presentacion", medicamento))
+            elif cifra.tipo is TipoCifra.DIAS:
+                causantes.add(("dias", ""))
+            elif referente in principios:  # PRODUCTOS con un mismo principio activo
+                causantes.add(("total", referente))
+    if resolucion.nivel is Nivel.DERIVAR:
+        causantes |= {("sin_maximo", m) for m in resolucion.medicamentos_no_verificados}
+    return causantes
+
+
+def _lo_declarado(toma: TomaMedicamento, dias: int, causantes: set[tuple[str, str]]) -> Frase:
     """«2 tabletas de 500 mg cada 6 horas, durante 5 días»."""
     unidades = toma.presentacion.unidades_por_toma
-    return (
-        f"{unidades} {'tableta' if unidades == 1 else 'tabletas'} de "
-        f"{_numero(toma.presentacion.mg)} mg cada {toma.frecuencia_horas} horas, "
-        f"durante {_dias_en_palabras(dias)}"
+    codigo = toma.medicamento.codigo
+    return _trozos(
+        f"{unidades} {'tableta' if unidades == 1 else 'tabletas'} de ",
+        (f"{_numero(toma.presentacion.mg)} mg", ("presentacion", codigo) in causantes),
+        " ",
+        (f"cada {toma.frecuencia_horas} horas", ("intervalo", codigo) in causantes),
+        ", ",
+        (f"durante {_dias_en_palabras(dias)}", ("dias", "") in causantes),
     )
 
 
 def _lo_que_va_a_tomar(
-    datos: DatosConsulta, abstraccion: Abstraccion, nombres: dict[str, str]
+    datos: DatosConsulta, evaluacion: EvaluacionMotor, nombres: dict[str, str]
 ) -> list[dict[str, Any]]:
-    """Por medicamento: lo declarado en palabras y las cifras del nivel 1 (nunca consejo)."""
+    """Por medicamento, frases con lo declarado y las cifras del nivel 1 (nunca consejo).
+
+    La suma diaria y el máximo son del principio activo: si varios productos lo comparten, se
+    dicen una sola vez, en la primera tarjeta, y las demás remiten a ella.
+    """
+    abstraccion = evaluacion.abstraccion
     nombre = {t.medicamento.codigo: t.medicamento.nombre for t in datos.medicamentos}
     condicion = {c.codigo: c.nombre for c in datos.condiciones}
+    causantes = _cifras_causantes(evaluacion)
+    ya_dicho: dict[str, str] = {}
     bloque = []
     for toma in datos.medicamentos:
-        calculo = abstraccion.toma(toma.medicamento.codigo)
+        codigo = toma.medicamento.codigo
+        calculo = abstraccion.toma(codigo)
         if calculo is None:
             continue
         pa = abstraccion.principio_activo(calculo.principio_activo)
         assert pa is not None
-        dosis_diaria = f"{_numero(pa.mg_al_dia)} mg"
-        if pa.productos > 1:
-            productos = [
-                nombre[t.medicamento] for t in abstraccion.tomas if t.principio_activo == pa.codigo
-            ]
-            dosis_diaria += f", suma de {enumerar(productos)}"
-        if pa.umbral_mg is None:
-            maximo = "No registrado"
-        elif pa.condiciones_umbral:
-            causas = enumerar([condicion[c].lower() for c in pa.condiciones_umbral])
-            maximo = f"{_numero(pa.umbral_mg)} mg, reducido por {causas}"
-        else:
-            maximo = f"{_numero(pa.umbral_mg)} mg, límite general"
         nombre_pa = nombres.get(pa.codigo, pa.codigo).lower()
-        bloque.append(
+        frases = [_lo_declarado(toma, datos.dias_tratamiento, causantes)]
+        if pa.codigo in ya_dicho:
+            frases.append(
+                _trozos(
+                    f"Lo que suma al día y su máximo están en {ya_dicho[pa.codigo]}, porque "
+                    f"también contiene {nombre_pa}"
+                )
+            )
+        else:
+            ya_dicho[pa.codigo] = toma.medicamento.nombre
+            total = ("total", pa.codigo) in causantes
+            if pa.productos > 1:
+                otros = [
+                    nombre[t.medicamento]
+                    for t in abstraccion.tomas
+                    if t.principio_activo == pa.codigo and t.medicamento != codigo
+                ]
+                cantidad = (f"{_numero(pa.mg_al_dia)} mg de {nombre_pa} al día", total)
+                frases.append(_trozos(f"Junto con {enumerar(otros)}, esto suma ", cantidad))
+            else:
+                cantidad = (f"{_numero(pa.mg_al_dia)} mg al día", total)
+                frases.append(_trozos("Esto suma ", cantidad))
+            if pa.umbral_mg is None:
+                sin_maximo = ("no está registrado", ("sin_maximo", codigo) in causantes)
+                frases.append(_trozos("El máximo para usted ", sin_maximo))
+            else:
+                causas = enumerar([condicion[c].lower() for c in pa.condiciones_umbral])
+                maximo = (
+                    f"{_numero(pa.umbral_mg)} mg al día",
+                    ("maximo", pa.codigo) in causantes,
+                )
+                motivo = f", reducido por {causas}" if causas else ""
+                frases.append(_trozos("El máximo para usted es ", maximo, motivo))
+        intervalo = (
+            f"{calculo.intervalo_exigido_horas} horas",
+            ("intervalo", codigo) in causantes,
+        )
+        frases.append(_trozos("Debe dejar al menos ", intervalo, " entre tomas"))
+        bloque.append({"codigo": codigo, "nombre": toma.medicamento.nombre, "frases": frases})
+    return bloque
+
+
+def _por_que(
+    datos: DatosConsulta,
+    evaluacion: EvaluacionMotor,
+    mensajes_sistema: tuple[MensajeSistema, ...],
+) -> list[dict[str, Any]]:
+    """Los dos grupos de «Por qué»; solo los que tienen mensajes.
+
+    Cada regla sale una sola vez aunque se haya disparado para varios medicamentos. Con más de un
+    medicamento se dice a cuáles se refiere: algunos mensajes dicen «este producto».
+    """
+    final = evaluacion.resolucion.nivel
+    nombre = {t.medicamento.codigo: t.medicamento.nombre for t in datos.medicamentos}
+    importantes: list[dict[str, Any]] = []
+    ademas: list[dict[str, Any]] = []
+    for mensaje in mensajes_sistema:
+        destino = importantes if NIVEL_DE_MENSAJE_SISTEMA[mensaje.tipo] is final else ademas
+        destino.append({"sistema": mensaje})
+
+    reglas: dict[str, list[Hallazgo]] = {}
+    for hallazgo in evaluacion.hallazgos:
+        reglas.setdefault(hallazgo.codigo, []).append(hallazgo)
+    for codigo, hallazgos in reglas.items():
+        primero = hallazgos[0]
+        medicamentos = [h.medicamento for h in hallazgos if h.medicamento is not None]
+        varios = len(datos.medicamentos) > 1 and bool(medicamentos)
+        (importantes if primero.nivel is final else ademas).append(
             {
-                "codigo": toma.medicamento.codigo,
-                "nombre": toma.medicamento.nombre,
-                "declarado": _lo_declarado(toma, datos.dias_tratamiento),
-                "cifras": [
-                    ("Dosis por toma", f"{_numero(calculo.mg_por_toma)} mg"),
-                    ("Tomas al día", _numero(calculo.tomas_al_dia)),
-                    (f"Dosis diaria de {nombre_pa}", dosis_diaria),
-                    ("Máximo diario aplicable", maximo),
-                    ("Intervalo mínimo exigido", f"{calculo.intervalo_exigido_horas} horas"),
-                ],
+                "sistema": None,
+                "codigo": codigo,
+                "nivel": primero.nivel.value,
+                "medicamentos": " ".join(medicamentos) or GENERAL,
+                "sobre": enumerar([nombre[m] for m in medicamentos]) if varios else None,
+                "textos": primero.mensajes,
             }
         )
-    return bloque
+    grupos = [
+        {"clave": "importante", "titulo": "Lo más importante", "mensajes": importantes},
+        {"clave": "ademas", "titulo": "Además, tenga en cuenta", "mensajes": ademas},
+    ]
+    return [g for g in grupos if g["mensajes"]]
 
 
 def _como_tomarlo(datos: DatosConsulta, conocimiento: ConocimientoMotor) -> list[dict[str, Any]]:
@@ -153,10 +262,12 @@ def _como_tomarlo(datos: DatosConsulta, conocimiento: ConocimientoMotor) -> list
 
 
 def _hallazgo(h: Hallazgo, nombres: dict[str, str]) -> dict[str, Any]:
+    """Hallazgo completo, para la vista de explicabilidad."""
     return {
         "codigo": h.codigo,
         "nivel": h.nivel.value,
         "nivel_etiqueta": h.nivel.etiqueta,
+        "medicamento": h.medicamento,
         "mensajes": h.mensajes,
         "cifras": [_cifra(c, nombres) for c in h.cifras],
     }
@@ -170,23 +281,7 @@ def contexto_resultado(
     evaluacion = resultado.evaluacion
     resolucion = evaluacion.resolucion
     nombre = {t.medicamento.codigo: t.medicamento.nombre for t in datos.medicamentos}
-    complemento, parrafo = (
-        ENCABEZADO_SIN_REGLA if resolucion.sin_regla else ENCABEZADOS[resolucion.nivel]
-    )
-
-    grupos = []
-    for toma in datos.medicamentos:
-        hallazgos = evaluacion.hallazgos_de(toma.medicamento.codigo)
-        grupos.append(
-            {
-                "codigo": toma.medicamento.codigo,
-                "nombre": toma.medicamento.nombre,
-                "dosis": etiqueta_presentacion(toma.presentacion),
-                "frecuencia": etiqueta_frecuencia(toma.frecuencia_horas),
-                "hallazgos": [_hallazgo(h, nombres) for h in hallazgos],
-            }
-        )
-    general = [_hallazgo(h, nombres) for h in evaluacion.hallazgos_de(None)]
+    titular, apoyo = VEREDICTOS[resolucion.nivel]
 
     aplicadas = [
         (codigo, enumerar([nombre[m] for m in meds]) if meds else "la consulta en conjunto")
@@ -223,24 +318,26 @@ def contexto_resultado(
     return {
         "nivel": resolucion.nivel.value,
         "nivel_etiqueta": resolucion.nivel.etiqueta,
+        "titular": titular,
+        "apoyo": apoyo,
         "sin_regla": resolucion.sin_regla,
-        "titulo_complemento": complemento,
-        "parrafo": parrafo,
         "persistida": resultado.registrada,
         "salvaguarda": bool(resolucion.sintomas_no_cubiertos),
-        "mensajes_sistema": resultado.mensajes_sistema,
-        "grupos": grupos,
-        "general": general,
-        "grupo_general": GENERAL,
-        "aplicadas": aplicadas,
-        "subidas": subidas,
-        "lo_que_va_a_tomar": _lo_que_va_a_tomar(datos, evaluacion.abstraccion, nombres),
+        "hay_mensajes_sistema": bool(resultado.mensajes_sistema),
+        "por_que": _por_que(datos, evaluacion, resultado.mensajes_sistema),
+        "lo_que_va_a_tomar": _lo_que_va_a_tomar(datos, evaluacion, nombres),
         "como_tomarlo": (
             _como_tomarlo(datos, conocimiento) if resolucion.nivel is Nivel.ORIENTAR else []
         ),
-        "metricas": {
-            "reglas": len(aplicadas),
-            "dosis": dosis_por_principio,
-            "dias": _dias(datos.dias_tratamiento),
+        # No se dibuja: son los datos de la futura vista de explicabilidad.
+        "explicabilidad": {
+            "aplicadas": aplicadas,
+            "subidas": subidas,
+            "hallazgos": [_hallazgo(h, nombres) for h in evaluacion.hallazgos],
+            "metricas": {
+                "reglas": len(aplicadas),
+                "dosis": dosis_por_principio,
+                "dias": _dias(datos.dias_tratamiento),
+            },
         },
     }

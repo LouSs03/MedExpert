@@ -32,7 +32,9 @@
   --objetivo-tactil: 44px;
 
   margin: 0;
-  background: var(--superficie);
+  min-height: 100vh;
+  /* Fondo un tono por debajo de la tarjeta blanca, para que esta se levante claramente. */
+  background: #E8F3FA;
   color: var(--texto);
   font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   line-height: 1.5;
@@ -100,24 +102,6 @@
 
 .cabecera-salir { margin-left: auto; }
 
-/* ── Franja de prototipo académico ─────────────────────────────────────────── */
-
-.pagina-consulta .aviso {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  max-width: 760px;
-  margin: 16px 16px 0;
-  padding: 12px 16px;
-  border: 1px solid var(--azul);
-  border-radius: var(--radio-control);
-  background: var(--azul-claro);
-  color: var(--tinta);
-  font-size: 14px;
-  font-weight: 600;
-}
-.pagina-consulta .aviso-icono { flex-shrink: 0; width: 20px; height: 20px; color: var(--azul); }
-
 /* ── Tarjeta principal ─────────────────────────────────────────────────────── */
 
 .consulta { padding: 16px 16px 48px; }
@@ -130,17 +114,26 @@
   border: 1px solid var(--borde);
   border-radius: var(--radio-tarjeta);
   box-shadow: var(--sombra-tarjeta);
+  overflow: hidden; /* para que la cabecera de paso tintada herede las esquinas redondeadas */
 }
 
 /* ── Indicador de progreso ─────────────────────────────────────────────────── */
 
-.progreso { margin-bottom: 28px; }
+/* Banda del indicador: una zona intencional dentro de la tarjeta, separada por una línea. */
+.progreso {
+  margin: -24px -16px 24px;
+  padding: 20px 16px 18px;
+  background: #F6F9FB;
+  border-bottom: 1px solid #E4EDF2;
+}
 
 .progreso-etiqueta {
-  margin: 0 0 12px;
-  color: var(--texto);
-  font-size: 14px;
-  font-weight: 700;
+  margin: 0 0 14px;
+  color: var(--azul-oscuro);
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .progreso-pasos {
@@ -151,53 +144,61 @@
   list-style: none;
 }
 
+/* El paso actual destaca por tamaño y halo, no por color. Todos los pasos tienen la misma altura
+   para que los círculos de distinto tamaño queden centrados sobre la línea. */
 .progreso-paso {
   position: relative;
   display: flex;
+  align-items: center;
   justify-content: center;
+  height: 44px;
 }
 
-/* La línea que une cada círculo con el anterior: azul vivo si ese tramo ya se recorrió. */
+/* La línea que une cada círculo con el anterior; se colorea cuando el tramo ya se recorrió. */
 .progreso-paso + .progreso-paso::before {
   content: "";
   position: absolute;
   top: 50%;
-  right: calc(50% + 18px);
-  left: calc(-50% + 18px);
-  height: 4px;
-  margin-top: -2px;
-  border-radius: var(--radio-pildora);
-  background: var(--borde);
+  right: calc(50% + 14px);
+  left: calc(-50% + 14px);
+  height: 3px;
+  margin-top: -1.5px;
+  background: #D9E2E8;
 }
-.progreso-completado + .progreso-paso::before { background: var(--azul-vivo); }
+.progreso-completado + .progreso-paso::before { background: var(--azul); }
+.progreso-paso.progreso-actual::before { right: calc(50% + 17px); }
+.progreso-actual + .progreso-paso::before { left: calc(-50% + 17px); }
 
 .progreso-circulo {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  border: 2px solid var(--borde);
+  width: 28px;
+  height: 28px;
+  border: 2px solid #C6D4DC;
   border-radius: 50%;
-  background: var(--superficie);
-  color: var(--texto);
-  font-size: 15px;
+  background: var(--blanco);
+  color: #67757E;
+  font-size: 14px;
   font-weight: 700;
 }
 
 .progreso-completado .progreso-circulo {
-  border-color: var(--azul-vivo);
-  background: var(--azul-vivo);
-  color: var(--tinta);
+  border-color: var(--azul);
+  background: var(--azul);
+  color: var(--blanco);
 }
-.progreso-check { width: 20px; height: 20px; }
+.progreso-check { width: 16px; height: 16px; }
 
 .progreso-actual .progreso-circulo {
-  border: 3px solid var(--azul);
-  background: var(--blanco);
-  color: var(--azul);
-  box-shadow: 0 0 0 4px var(--azul-claro);
+  width: 34px;
+  height: 34px;
+  border-color: var(--blanco);
+  background: var(--azul);
+  color: var(--blanco);
+  font-size: 15px;
+  box-shadow: 0 0 0 5px rgba(11, 111, 164, 0.22);
 }
 
 /* ── Cuerpo del paso ───────────────────────────────────────────────────────── */
@@ -454,62 +455,31 @@
 .resultado-advertir { border-top-color: var(--nivel-advertir); }
 .resultado-derivar { border-top-color: var(--nivel-derivar); }
 
-.resultado-etiqueta { margin: 0 0 8px; color: var(--texto); font-size: 14px; font-weight: 700; }
+.resultado-etiqueta { margin: 0 0 12px; color: var(--texto); font-size: 14px; font-weight: 700; }
 
-.resultado-nivel {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  margin: 0 0 12px;
-  color: var(--tinta);
-  font-size: 22px;
-  font-weight: 800;
-  line-height: 1.3;
-}
-.resultado-nivel:focus { outline: none; }
+/* 1. Veredicto. El nivel se distingue por la banda, el icono y las palabras, nunca solo color. */
+.veredicto { padding-bottom: 20px; }
+.veredicto:focus { outline: none; }
+.veredicto-icono { width: 44px; height: 44px; color: var(--nivel-derivar); }
+.resultado-orientar .veredicto-icono { color: var(--nivel-orientar); }
+/* El ámbar de la banda no alcanza 3:1 sobre blanco: el icono usa un ámbar más oscuro. */
+.resultado-advertir .veredicto-icono { color: #8A6100; }
+.veredicto-titular { margin: 10px 0 6px; color: var(--tinta); font-size: 26px; font-weight: 800; line-height: 1.2; }
+.veredicto-apoyo { margin: 0; color: var(--texto); font-size: 17px; }
+.veredicto-nivel { margin: 10px 0 0; color: var(--texto); font-size: 13px; font-weight: 700; }
 
-/* Insignias de nivel: verde y rojo con texto blanco (5.28:1 y 5.43:1); el ámbar con tinta
-   (7.13:1), porque el blanco sobre ámbar no alcanza el contraste. */
-.insignia-nivel {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 10px;
-  border-radius: var(--radio-pildora);
-  font-size: 13px;
-  font-weight: 800;
-  white-space: nowrap;
-}
-.insignia-grande { padding: 6px 16px; font-size: 20px; }
-.nivel-orientar { background: var(--nivel-orientar); color: var(--blanco); }
-.nivel-advertir { background: var(--nivel-advertir); color: var(--tinta); }
-.nivel-derivar { background: var(--nivel-derivar); color: var(--blanco); }
-
-.insignia-regla {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  border: 1px solid var(--azul);
-  border-radius: 6px;
-  background: var(--azul-claro);
-  color: var(--tinta);
-  font-size: 13px;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-}
-
-.mensajes-sistema {
-  margin: 0 0 20px;
-  padding: 14px 16px;
-  border-left: 4px solid var(--nivel-derivar);
-  border-radius: var(--radio-control);
-  background: var(--superficie);
-  color: var(--tinta);
-}
-.mensajes-sistema p { margin: 0; }
-.mensajes-sistema p + p { margin-top: 10px; }
-/* La salvaguarda se ve con ámbar (advertir) y su distintivo de pendiente de aprobación. */
-.resultado[data-salvaguarda="true"] .mensajes-sistema { border-left-color: var(--nivel-advertir); }
+/* 2. Por qué: texto corrido en dos grupos; el primero lleva una barra del color del veredicto. */
+.por-que-grupo { padding: 20px 0; border-top: 1px solid var(--borde); }
+.por-que-grupo .grupo-titulo { margin-bottom: 12px; }
+.por-que-lista { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; color: var(--tinta); }
+.por-que-lista p { margin: 0; }
+.por-que-lista p + p { margin-top: 6px; }
+.por-que-grupo[data-grupo="importante"] .por-que-lista { padding-left: 14px; border-left: 4px solid var(--nivel-derivar); }
+.resultado-orientar .por-que-grupo[data-grupo="importante"] .por-que-lista { border-left-color: var(--nivel-orientar); }
+.resultado-advertir .por-que-grupo[data-grupo="importante"] .por-que-lista { border-left-color: var(--nivel-advertir); }
+.por-que-lista .por-que-sobre { color: var(--texto); font-size: 14px; font-weight: 700; }
+.por-que-lista .por-que-sobre + p { margin-top: 2px; }
+.por-que-lista .insignia-pendiente { display: table; }
 .insignia-pendiente {
   display: inline-flex;
   margin: 0 8px 4px 0;
@@ -522,65 +492,17 @@
   font-weight: 800;
 }
 
-.metricas { display: grid; gap: 12px; margin: 20px 0 8px; }
-.metrica { padding: 14px 16px; border: 1px solid var(--borde); border-radius: 16px; background: var(--superficie); }
-.metrica dt { color: var(--texto); font-size: 13px; font-weight: 700; }
-.metrica dd { margin: 4px 0 0; color: var(--tinta); font-size: 20px; font-weight: 800; }
-.metrica-lista { margin: 0; padding: 0; list-style: none; font-size: 16px; }
-
-.grupo-medicamento { padding: 20px 0; border-top: 1px solid var(--borde); }
 .grupo-titulo { margin: 0; color: var(--tinta); font-size: 19px; font-weight: 800; }
-.grupo-dosis { margin: 2px 0 12px; color: var(--texto); font-size: 15px; }
-.grupo-general .grupo-titulo { margin-bottom: 12px; }
-.grupo-vacio { margin: 0; color: var(--texto); }
-
-.hallazgos { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
-.hallazgo {
-  padding: 14px 16px;
-  border: 1px solid var(--borde);
-  border-left: 6px solid var(--borde);
-  border-radius: var(--radio-control);
-  background: var(--blanco);
-}
-.hallazgo-orientar { border-left-color: var(--nivel-orientar); }
-.hallazgo-advertir { border-left-color: var(--nivel-advertir); }
-.hallazgo-derivar { border-left-color: var(--nivel-derivar); }
-.hallazgo-insignias { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
-.hallazgo-texto { margin: 0 0 6px; color: var(--tinta); }
-
-.hallazgo-cifras {
-  display: grid;
-  gap: 4px;
-  margin: 10px 0 0;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: var(--superficie);
-  font-size: 15px;
-}
-.hallazgo-cifras div { display: flex; flex-wrap: wrap; gap: 0 6px; }
-.hallazgo-cifras dt { color: var(--texto); }
-.hallazgo-cifras dt::after { content: ":"; }
-.hallazgo-cifras dd { margin: 0; color: var(--tinta); font-weight: 700; }
-
-/* Lo que va a tomar (cifras, siempre) y Cómo tomarlo (solo ORIENTAR). */
+/* 3 y 4. Lo que va a tomar (siempre) y Cómo tomarlo (solo ORIENTAR). */
 .bloque-uso { padding: 20px 0; border-top: 1px solid var(--borde); }
 .bloque-uso > .grupo-titulo { margin-bottom: 12px; }
 .uso-medicamento { padding: 14px 16px; border: 1px solid var(--borde); border-radius: var(--radio-control); background: var(--blanco); }
 .uso-medicamento + .uso-medicamento { margin-top: 12px; }
 .uso-titulo { margin: 0; color: var(--tinta); font-size: 17px; font-weight: 800; }
-.uso-declarado { margin: 4px 0 0; color: var(--tinta); }
+.uso-frases { display: grid; gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; color: var(--tinta); }
+.uso-frases strong { font-weight: 800; }
 .uso-textos { display: grid; gap: 6px; margin: 8px 0 0; padding-left: 20px; color: var(--tinta); }
 .uso-fuente { margin: 8px 0 0; color: var(--texto); font-size: 14px; }
-
-.explicacion {
-  margin-top: 8px;
-  padding: 18px 16px;
-  border-radius: 16px;
-  background: var(--superficie);
-}
-.explicacion .grupo-titulo { margin-bottom: 8px; }
-.explicacion p { margin: 8px 0 0; }
-.explicacion-reglas { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
 
 /* ── Botones ───────────────────────────────────────────────────────────────── */
 
@@ -639,9 +561,9 @@
 
 @media (min-width: 600px) {
   .cabecera { padding: 12px 24px; }
-  .pagina-consulta .aviso { margin: 20px auto 0; }
   .consulta { padding: 20px 24px 64px; }
   .tarjeta-consulta { padding: 32px 40px; }
+  .progreso { margin: -32px -40px 28px; padding: 24px 40px 20px; }
   .paso-titulo { font-size: 28px; }
 
   /* Visualmente «Atrás» a la izquierda y el principal a la derecha; en el DOM va primero
@@ -655,8 +577,7 @@
   .pagina-consulta .boton.boton-agregar { width: auto; }
   .campo-dias .campo { max-width: 320px; }
   .enviada-acciones { flex-direction: row; justify-content: center; }
-  .metricas { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .resultado-nivel { font-size: 26px; }
+  .veredicto-titular { font-size: 32px; }
 }
 
 /* Dos columnas de casillas; «Ninguna» queda fuera de la rejilla, a ancho completo. */

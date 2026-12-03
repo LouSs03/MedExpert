@@ -47,13 +47,13 @@ def _progreso(html: str) -> list[tuple[str, bool]]:
 
 
 @pytest.mark.parametrize("paso", [1, 2, 3, 4])
-def test_cada_paso_tiene_aviso_cabecera_y_progreso(paso: int) -> None:
+def test_cada_paso_tiene_cabecera_y_progreso(paso: int) -> None:
     respuesta = _cliente().get(f"/consulta/paso/{paso}", params=COMPLETO)
 
     assert respuesta.status_code == 200
     html = respuesta.text
-    assert re.search(r'<p id="aviso"[^>]*>', html)
-    assert AVISO in _texto(html)
+    assert 'id="aviso"' not in html
+    assert AVISO not in _texto(html)
     assert '<a href="/">Inicio</a>' in html
     assert f"Paso {paso} de 4 · {NOMBRES[paso - 1]}" in _texto(html)
     assert _progreso(html) == (
@@ -137,15 +137,34 @@ def test_paso_inexistente(paso: str) -> None:
     assert _cliente().get(f"/consulta/paso/{paso}").status_code == 422
 
 
-def test_portada_muestra_las_cifras_leidas_del_catalogo() -> None:
+def test_portada_hero_y_como_funciona() -> None:
+    html = _cliente().get("/").text
+    texto = _texto(html)
+
+    # Hero: titular, llamada a la acción y los chips flotantes.
+    assert "Piensa antes de automedicarte" in texto
+    assert re.search(r'href="/consulta/paso/1"[^>]*>\s*Iniciar consulta', html)
+    assert "Orientación en segundos" in texto
+    assert "No diagnostica" in texto
+    # «Cómo funciona» se mantiene con sus cuatro pasos.
+    assert re.findall(r'paso-numero">(\d)', html) == ["1", "2", "3", "4"]
+
+
+def test_portada_sin_los_apartados_retirados() -> None:
     html = _cliente(CATALOGO_FICTICIO, reglas=7).get("/").text
     texto = _texto(html)
 
-    assert "7 reglas revisadas" in texto
-    assert "Pruebafeno" in texto
-    assert re.search(r"<dt>Medicamentos</dt><dd>1</dd>", html)
-    assert re.search(r"<dt>Condiciones</dt><dd>2</dd>", html)
-    assert re.findall(r'paso-numero">(\d)', html) == ["1", "2", "3", "4"]
+    for ausente in (
+        "7 reglas revisadas",  # el bullet de verificación con la cifra de reglas
+        "Base de reglas",
+        "Acerca del proyecto",
+        "Reglas validadas",
+        "Sin datos personales",
+        "No reemplaza al médico",
+    ):
+        assert ausente not in texto, ausente
+    assert 'id="aviso"' not in html
+    assert AVISO not in texto
 
 
 def test_salud_con_catalogo_y_motor() -> None:
@@ -173,7 +192,7 @@ def test_503_html_sin_catalogo(ruta: str) -> None:
     respuesta = _cliente(None).get(ruta)
 
     assert respuesta.status_code == 503
-    assert AVISO in _texto(respuesta.text)
+    assert AVISO not in _texto(respuesta.text)
     assert "no está disponible" in _texto(respuesta.text)
 
 

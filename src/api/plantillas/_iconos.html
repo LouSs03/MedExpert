@@ -2,8 +2,16 @@
 
 {% macro logo() -%}
 <svg class="icono icono-logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-  <rect width="32" height="32" rx="10" fill="#0B7A62"/>
+  <rect width="32" height="32" rx="10" fill="#0B6FA4"/>
   <path d="M13 8h6v5h5v6h-5v5h-6v-5H8v-6h5z" fill="#FFFFFF"/>
+</svg>
+{%- endmacro %}
+
+{% macro reloj(clase="") -%}
+<svg class="icono {{ clase }}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+  <circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="2"/>
+  <path d="M12 7.2V12l3.4 2" fill="none" stroke="currentColor" stroke-width="2"
+        stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
 {%- endmacro %}
 
